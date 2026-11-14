@@ -2070,11 +2070,7 @@ fn open_from_pre_hook(
     // pile in the order that allocation sees. The two agree exactly while
     // nothing between the stamp and the deal moves a card other than a prefix
     // draw — checked here rather than assumed.
-    let expected = expected_identity_order(
-        &pre_hook.document,
-        &entry.relic_entry.relics_entering,
-        deferred_fixup.as_deref(),
-    );
+    let expected = expected_identity_order(&pre_hook.document, deferred_fixup.as_deref());
     // Power Cell's hook is the earlier one, so its cards head the Hand; the
     // `BeforeHandDraw` writers follow in the order the engine ran them.
     let (expected, power_cell_moved) =
@@ -5466,7 +5462,19 @@ fn pre_hook_document(
         .map(|&index| draw[index].clone())
         .collect();
     if !hopper {
-        stamp_card_identities(draw, relics);
+        stamp_card_identities(draw, relics, tea_of_discourtesy_charged(entry));
+    }
+    // #4123: every draw card here is a `PopulateCombatState` clone of the
+    // deck row it was built from, so each Goopy copy is linked to that row
+    // (see [`goopy_deck_links`]). Taken after the stamp, whose uids every
+    // later reorder carries; a Thieving Hopper pile links through
+    // `hopper_master_deck` instead.
+    if !hopper {
+        let sources: Vec<usize> = fixup_order.iter().map(|&index| pile[index]).collect();
+        let links = goopy_deck_links(draw, &sources);
+        if !links.is_empty() {
+            player.insert("goopy_deck_links".to_string(), Value::Array(links));
+        }
     }
     // #3404: a turn-one BeforeHandDraw relic that inserts into, or selects
     // from, Draw runs BEFORE the fixup natively, so the pre-hook pile keeps
@@ -5880,6 +5888,38 @@ fn entering_deck_needs_exact_piles(entry: &EntryDocument) -> bool {
     })
 }
 
+/// `goopy_deck_links` at combat start: one `[uid, deck_row]` row per
+/// `GOOPY`-enchanted draw card, ascending by uid, where `sources[k]` is the
+/// save-array row `draw[k]` was built from.
+///
+/// `Player::PopulateCombatState` RVA `0x117a90` clones each `Player.Deck`
+/// card in order (`CombatState::CloneCard`, IL_002e) and stores the master in
+/// the clone's `DeckVersion` (IL_0034-IL_0036) before any combat-start hook
+/// runs, so every opening draw card is linked and a card a hook generates
+/// later (Tea of Discourtesy's Dazed) is not. Only Goopy copies are recorded:
+/// `Goopy::AfterCardPlayed` RVA `0xd6030` is the one writer that reaches a
+/// non-Hopper `DeckVersion` through an enchantment (IL_0030-IL_0057), and the
+/// search's run objective prices it (`search::Objective`, `quest.goopy`).
+fn goopy_deck_links(draw: &[CanonicalCardV2], sources: &[usize]) -> Vec<Value> {
+    let mut links: Vec<(u64, usize)> = draw
+        .iter()
+        .zip(sources)
+        .filter(|(card, _)| {
+            card.enchantment
+                .as_ref()
+                .and_then(|value| value.get(0))
+                .and_then(Value::as_str)
+                == Some("GOOPY")
+        })
+        .map(|(card, &row)| (card.uid.expect("an ordinary draw card is stamped"), row))
+        .collect();
+    links.sort_unstable();
+    links
+        .into_iter()
+        .map(|(uid, row)| Value::Array(vec![Value::from(uid), Value::from(row)]))
+        .collect()
+}
+
 /// The Thieving Hopper encounter, `hopper_entry` in `start_combat`
 /// (frozen Python, deleted #2827): the one encounter whose opening publishes
 /// the deck's `DeckVersion` rows.
@@ -6024,17 +6064,32 @@ fn is_identity_order(order: &[usize]) -> bool {
 /// `SetupPlayerTurn` runs at all, so its indexes are drawn against the
 /// shuffled pile too.
 ///
-/// Thieving Hopper, Ghost Seed and spent Tea of Discourtesy owners keep the
-/// build-time fixup: their uid stamping has its own contract
-/// ([`stamp_card_identities`]), and the corpus has none beside these relics.
-/// A charged Tea beside any of the others is refused before this is asked
+/// Thieving Hopper and Ghost Seed owners keep the build-time fixup: their uid
+/// stamping has its own contract ([`stamp_card_identities`]). A charged Tea
+/// beside any of the others is refused before this is asked
 /// ([`tea_of_discourtesy_combats_left`]).
+///
+/// A **spent** Tea of Discourtesy is not a writer and decides nothing here
+/// (#4077). Its body leaves before any card is made
+/// (`TeaOfDiscourtesy/<BeforeCombatStart>d__16::MoveNext` `0x3324dc`:
+/// `get_CombatsLeft; ldc.i4.0; bgt.s` at IL_001e-IL_0024, `leave` at
+/// IL_0026, ahead of `AddToCombatAndPreview<Dazed>` at IL_0053), and the
+/// fixup `SetupPlayerTurn` runs after `Hook::BeforeHandDraw` reads no relic:
+/// it is gated only on `TurnNumber == 1` (IL_027f-IL_0290), then the two
+/// keyword/enchantment passes above (lambdas `<SetupPlayerTurn>b__102_0`
+/// `0x3f2550`, `b__102_1` `0x3f256f`). So a spent owner beside Blessed
+/// Antler, Funerary Mask or Jeweled Mask defers exactly as that relic alone
+/// does, and since #4108 its uid stamping is the plain restamp too. Before
+/// #4077 a spent Tea returned `false` here, so the opening fixed the pile
+/// before Antler drew its insert indexes: run E03R0YYE035J floor 37 dealt an
+/// Innate Aggression+ with two Dazed where native, carrying the Innate card
+/// past the inserts, dealt Defend and one Dazed.
 fn defers_turn_one_fixup(relics: &BTreeSet<&str>, hopper: bool, tea_charged: bool) -> bool {
     if hopper || relics.contains(GHOST_SEED) {
         return false;
     }
-    if relics.contains(TEA_OF_DISCOURTESY) {
-        return tea_charged;
+    if tea_charged && relics.contains(TEA_OF_DISCOURTESY) {
+        return true;
     }
     [
         "RELIC.FUNERARY_MASK",
@@ -6086,11 +6141,10 @@ const GHOST_SEED: &str = "RELIC.GHOST_SEED";
 /// the deal is checked against the fixed order of those stamps, and the
 /// Dazed take the next two uids ([`pre_deal_allocations`]).
 /// A spent Tea allocates nothing (`if s.tea_discourtesy_combats_left > 0`,
-/// frozen Python `start_combat`, deleted #2827), so the oracle numbered the
-/// post-fixup pile. Rather than restamp, a spent owner keeps the shuffled
-/// stamping and is held to the strict `0..n-1` order, which it meets exactly
-/// when the fixup moved nothing: the conservative side of that choice is a
-/// refusal, never a wrong uid.
+/// frozen Python `start_combat`, deleted #2827; natively
+/// [`stamp_card_identities`]' IL), so the oracle numbered the post-fixup
+/// pile, and a spent owner is restamped in that order like any other
+/// (#4108).
 const TEA_OF_DISCOURTESY: &str = "RELIC.TEA_OF_DISCOURTESY";
 
 /// The uids the opening allocates before the deal, and where they land
@@ -6527,24 +6581,35 @@ fn power_cell_moved_order(
 
 /// Stamp physical-card uids in the order the oracle allocates them.
 ///
-/// With neither [`GHOST_SEED`] nor [`TEA_OF_DISCOURTESY`] owned, nothing
-/// allocates before the fixup, so the oracle's first allocation sees the
-/// **post-fixup** pile — the Innate copies reversed onto the front and the
-/// `IMBUED` ones at the bottom — and, the deal being a prefix draw of it,
+/// With neither [`GHOST_SEED`] nor a charged [`TEA_OF_DISCOURTESY`] owned,
+/// nothing allocates before the fixup, so the oracle's first allocation sees
+/// the **post-fixup** pile — the Innate copies reversed onto the front and
+/// the `IMBUED` ones at the bottom — and, the deal being a prefix draw of it,
 /// numbers `hand ++ draw` in that order. [`piles`] stamped shuffled order,
 /// which is the same answer only when the fixup moved nothing; this restamps
 /// the post-fixup order.
 ///
 /// With either owned, the shuffled stamping is kept: it is the oracle's
-/// allocation for Ghost Seed, and the strict fallback for Tea.
+/// allocation for Ghost Seed, and a charged Tea's deal is checked against
+/// the deferred fixup of those stamps ([`expected_identity_order`]).
+///
+/// A **spent** Tea is restamped like any other owner (#4108). Its
+/// `BeforeCombatStart` body creates no card:
+/// `TeaOfDiscourtesy/<BeforeCombatStart>d__16::MoveNext` (v0.111.0 RVA
+/// `0x3324dc`, re-read 2026-10-31 from the archived DLL, sha256
+/// `9cb4f1ad…fbf12b4`) loads `get_CombatsLeft; ldc.i4.0; bgt.s` at
+/// `IL_001e`-`IL_0024` and otherwise `leave`s at `IL_0026`, ahead of
+/// `AddToCombatAndPreview<Dazed>` at `IL_0053`. Before #4108 a spent owner
+/// kept the shuffled stamps and was held to `0..n-1`, which refused every
+/// opening whose fixup moved a card (an Innate Juggling+ beside a spent Tea,
+/// run 8E8LLXE560X5 floor 45).
 ///
 /// Uids are the simulator's own identity labels, not a native value: the
 /// `.mcr` replay binds them to the recorded `combat_card_index` through
-/// `mcr_replay._deal_uid_map`, which undoes exactly this Innate/`IMBUED`
-/// rewrite (#2552). No native-semantics claim moves here, so no IL is read
-/// for it; the fixup itself is [`turn_one_fixup_order`].
-fn stamp_card_identities(draw: &mut [CanonicalCardV2], relics: &BTreeSet<&str>) {
-    if relics.contains(GHOST_SEED) || relics.contains(TEA_OF_DISCOURTESY) {
+/// `eval_suite._deal_uid_map`, which undoes exactly this Innate/`IMBUED`
+/// rewrite (#2552).
+fn stamp_card_identities(draw: &mut [CanonicalCardV2], relics: &BTreeSet<&str>, tea_charged: bool) {
+    if relics.contains(GHOST_SEED) || (tea_charged && relics.contains(TEA_OF_DISCOURTESY)) {
         return;
     }
     for (uid, card) in draw.iter_mut().enumerate() {
@@ -6557,11 +6622,11 @@ fn stamp_card_identities(draw: &mut [CanonicalCardV2], relics: &BTreeSet<&str>) 
 /// A prefix draw keeps the pre-hook pile's order, so this is the uid sequence
 /// [`stamp_card_identities`] left on it: `0..n-1` after a post-fixup restamp,
 /// and the shuffled positions carried through the fixup for a
-/// [`GHOST_SEED`] owner. A [`TEA_OF_DISCOURTESY`] owner is held to `0..n-1`
-/// whatever the fixup did.
+/// [`GHOST_SEED`] owner. A charged [`TEA_OF_DISCOURTESY`] owner whose fixup
+/// moved a card takes the deferred order; one whose fixup moved nothing
+/// carries the shuffled stamps, which are then `0..n-1`.
 fn expected_identity_order(
     pre_hook: &CanonicalStateV2,
-    relics: &[String],
     deferred_fixup: Option<&[usize]>,
 ) -> Vec<Option<u64>> {
     let draw = pre_hook.piles.get("draw").map(Vec::as_slice).unwrap_or(&[]);
@@ -6570,17 +6635,11 @@ fn expected_identity_order(
     if let Some(order) = deferred_fixup {
         return order.iter().map(|&index| draw[index].uid).collect();
     }
-    // A Thieving Hopper pile is already identified (its deck rows, see
-    // [`piles`]), so `_normalize_card_identities` allocates nothing for it
-    // and its prefix-drawn uids are the ones it carried. Checked first: a
-    // Tea of Discourtesy owner's two Dazed then make the count disagree,
-    // which refuses rather than holding the deck rows to `0..n-1`.
-    if pre_hook.player.contains_key("hopper_master_deck") {
-        return draw.iter().map(|card| card.uid).collect();
-    }
-    if relics.iter().any(|relic| relic == TEA_OF_DISCOURTESY) {
-        return (0..draw.len() as u64).map(Some).collect();
-    }
+    // Otherwise the pre-hook pile is the fixed one. A Thieving Hopper pile
+    // is already identified (its deck rows, see [`piles`]), so
+    // `_normalize_card_identities` allocates nothing for it and its
+    // prefix-drawn uids are the ones it carried; every other pile carries
+    // [`stamp_card_identities`]' stamps.
     draw.iter().map(|card| card.uid).collect()
 }
 

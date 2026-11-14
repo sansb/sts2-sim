@@ -174,6 +174,28 @@ fn refusals_are_named_and_leave_state_untouched() {
 }
 
 #[test]
+fn post_fight_save_refuses_by_name() {
+    let (_, entry, _) = fixtures().into_iter().next().unwrap();
+    let mut engine = Engine::default();
+    let root = state(&engine.load(&entry));
+    let request = |room: &str| json!({"save": "{}", "room": room}).to_string();
+    assert_eq!(
+        refusal_code(&engine.post_fight_save(root, &request("shop"))),
+        "malformed_request"
+    );
+    assert_eq!(
+        refusal_code(&engine.post_fight_save(root + 99, &request("boss"))),
+        "unknown_state"
+    );
+    // A fight's root is not a won fight. The per-relic witnesses are the
+    // crate's `entry::post_fight` tests.
+    assert_eq!(
+        refusal_code(&engine.post_fight_save(root, &request("boss"))),
+        "not_won"
+    );
+}
+
+#[test]
 fn intents_answer_for_a_loaded_state() {
     let (_, entry, _) = fixtures().into_iter().next().unwrap();
     let mut engine = Engine::default();
@@ -400,6 +422,125 @@ fn entry_refuses_argv_shaped_mistakes_by_name() {
     );
 }
 
+/// #1139: a leave-one-out root is byte for byte the root of the same save
+/// with that item edited out of it, for every relic the committed save holds
+/// and for a card, so `without` rebuilds the opening rather than patching it.
+#[test]
+fn without_is_the_root_of_the_save_without_the_item() {
+    let fixtures =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/capture_run_pair_v1");
+    let meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(fixtures.join("pair.json")).unwrap())
+            .unwrap();
+    let text = std::fs::read_to_string(fixtures.join("save.json")).unwrap();
+    let save: Value = serde_json::from_str(&text).unwrap();
+    let request = |save: &str, without: Option<Value>| {
+        let mut request = json!({
+            "build": "v0.111.0",
+            "save": save,
+            "encounter": meta["encounter_id"],
+            "node_type": meta["node_type"],
+            "opening": true,
+        });
+        if let Some(without) = without {
+            request["without"] = without;
+        }
+        sts_sim_wasm::entry(&request.to_string())
+    };
+    let full = request(&text, None);
+    let schema = |answer: &str| serde_json::from_str::<Value>(answer).unwrap()["schema"].clone();
+    assert_eq!(schema(&full), json!("sts-sim-canonical-v2"));
+
+    let relics = save["players"][0]["relics"].as_array().unwrap().clone();
+    assert!(relics.len() > 10);
+    let mut rooted = 0;
+    for (index, relic) in relics.iter().enumerate() {
+        let id = relic["id"].as_str().unwrap();
+        let mut edited = save.clone();
+        edited["players"][0]["relics"]
+            .as_array_mut()
+            .unwrap()
+            .remove(index);
+        let expected = request(&edited.to_string(), None);
+        let answer = request(&text, Some(json!({ "relic": id })));
+        assert_eq!(answer, expected, "without {id}");
+        assert_ne!(answer, full, "{id} is not left out");
+        if schema(&answer) == json!("sts-sim-canonical-v2") {
+            ok(&Engine::default().load(&answer));
+            rooted += 1;
+        }
+    }
+    assert!(rooted > 10, "most single-relic omissions root ({rooted})");
+
+    // Three unupgraded Strikes and two Strikes' worth of Defy: the last
+    // matching row is the one left out.
+    let deck = save["players"][0]["deck"].as_array().unwrap();
+    for (id, upgrade_level) in [
+        ("CARD.STRIKE_NECROBINDER", 0),
+        ("CARD.DEFY", 0),
+        ("CARD.SOW", 1),
+    ] {
+        let index = deck
+            .iter()
+            .rposition(|card| {
+                card["id"] == json!(id)
+                    && card["current_upgrade_level"].as_i64().unwrap_or(0) == upgrade_level
+            })
+            .unwrap();
+        let mut edited = save.clone();
+        edited["players"][0]["deck"]
+            .as_array_mut()
+            .unwrap()
+            .remove(index);
+        let without = json!({ "card": { "id": id, "upgrade_level": upgrade_level } });
+        let answer = request(&text, Some(without));
+        assert_eq!(answer, request(&edited.to_string(), None), "without {id}");
+        assert_eq!(schema(&answer), json!("sts-sim-canonical-v2"), "{answer}");
+    }
+}
+
+#[test]
+fn without_refuses_by_name() {
+    let save = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/capture_run_pair_v1/save.json"),
+    )
+    .unwrap();
+    let base = json!({ "build": "v0.111.0", "save": save, "opening": true });
+    let with = |without: Value| {
+        let mut request = base.clone();
+        request["without"] = without;
+        request
+    };
+    for (request, code) in [
+        (
+            json!({ "build": "v0.111.0", "save": save, "without": { "relic": "RELIC.PENDULUM" } }),
+            "without_needs_a_plain_opening",
+        ),
+        (with(json!({ "potion": "POTION.X" })), "malformed_request"),
+    ] {
+        assert_eq!(
+            refusal_code(&sts_sim_wasm::entry(&request.to_string())),
+            code,
+            "{request}"
+        );
+    }
+    for (without, class) in [
+        (json!({ "relic": "RELIC.VAJRA" }), "omitted_relic_not_held"),
+        (
+            json!({ "card": { "id": "CARD.BASH", "upgrade_level": 0 } }),
+            "omitted_card_not_in_deck",
+        ),
+        (
+            json!({ "card": { "id": "CARD.SOW", "upgrade_level": 0 } }),
+            "omitted_card_not_in_deck",
+        ),
+    ] {
+        let answer: Value =
+            serde_json::from_str(&sts_sim_wasm::entry(&with(without.clone()).to_string())).unwrap();
+        assert_eq!(answer["refusal_class"], json!(class), "{without}");
+    }
+}
+
 /// The two committed captures that pair with an eval fixture (#3578):
 /// (capture under python/testdata, fixture id).
 const RECORDED_PAIRS: [(&str, &str); 2] = [
@@ -614,4 +755,118 @@ fn search_honours_a_potion_holdback() {
         let answer: Value = serde_json::from_str(&search(&request(bad.clone()))).unwrap();
         assert_eq!(answer["refusal"]["code"], "search_refused", "{bad}");
     }
+}
+
+/// The run objective (#4077) reaches the browser search: the report names it
+/// with its resolved baseline and the best line's value, a request without
+/// one reports neither, and a malformed one is refused.
+#[test]
+fn search_takes_a_run_objective() {
+    // A Silent with Brightest Flame in hand, at 47 of 54 HP.
+    let dir = eval_dir().join("fights").join("fabfce8e9cef1e2e");
+    let entry: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("entry.canonical.json")).unwrap())
+            .unwrap();
+    let request = |extra: Value| {
+        let mut request = json!({
+            "entry": entry, "mode": "uct", "seed": 1, "seconds": 600.0,
+            "max_turns": 20, "max_playouts": 300,
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            request[key] = value.clone();
+        }
+        request.to_string()
+    };
+    let plain = ok(&search(&request(json!({}))));
+    assert!(plain.get("objective").is_none());
+    assert!(plain["best"].get("objective").is_none());
+
+    let objective = json!({ "max_hp": 2.0, "gold": 0.1, "quest": { "genetic_algorithm": 1.0 } });
+    let scored = ok(&search(&request(json!({ "objective": objective }))));
+    assert_eq!(scored["objective"]["max_hp"], json!(2.0));
+    assert_eq!(scored["objective"]["quest"]["the_scythe"], json!(0.0));
+    assert_eq!(
+        scored["objective"]["baseline"]["max_hp"],
+        entry["player"]["max_hp"]
+    );
+    assert_eq!(
+        scored["objective"]["baseline"]["gold"],
+        entry["player"]["gold"]
+    );
+    let best = &scored["best"];
+    let max_hp_change = best["objective"]["permanents"]["max_hp"].as_i64().unwrap()
+        - entry["player"]["max_hp"].as_i64().unwrap();
+    assert_eq!(
+        best["objective"]["value"].as_f64().unwrap(),
+        best["combat_hp"].as_f64().unwrap() + 2.0 * max_hp_change as f64
+    );
+
+    assert_eq!(
+        refusal_code(&search(&request(json!({ "objective": { "hp": 1.0 } })))),
+        "malformed_request"
+    );
+    assert_eq!(
+        refusal_code(&search(&request(json!({ "objective": {
+            "max_hp": 2.0,
+            "baseline": { "max_hp": 0, "gold": 0 },
+        } })))),
+        "search_refused"
+    );
+}
+
+/// `ismcts` ranks a live state's legal moves (#3436): every root action it
+/// reports is legal there, the visits add up to the iterations, a seed
+/// repeats, and the state is left as it was.
+#[test]
+fn ismcts_ranks_a_live_states_legal_moves() {
+    let (_, entry, _) = fixtures().into_iter().next().expect("a fixture");
+    let mut engine = Engine::default();
+    let root = state(&engine.load(&entry));
+    let legal: Vec<Value> = ok(&engine.legal(root))["actions"]
+        .as_array()
+        .expect("actions")
+        .clone();
+    let request = r#"{"iterations": 400, "seed": 7, "max_turns": 20}"#;
+    let report = ok(&engine.ismcts(root, request));
+    assert_eq!(report["iterations"], 400);
+    let rows = report["root"].as_array().expect("root rows");
+    assert!(!rows.is_empty());
+    let visits: u64 = rows.iter().map(|row| row["visits"].as_u64().unwrap()).sum();
+    assert_eq!(visits, 400);
+    for row in rows {
+        assert!(
+            legal.contains(&row["action"]),
+            "{} is not legal",
+            row["action"]
+        );
+        let rate = row["win_rate"].as_f64().unwrap();
+        assert!((0.0..=1.0).contains(&rate));
+    }
+    assert!(legal.contains(&report["recommended"]));
+    assert_eq!(
+        engine.ismcts(root, request),
+        engine.ismcts(root, request),
+        "a seed repeats"
+    );
+    assert_eq!(
+        ok(&engine.legal(root))["actions"].as_array().unwrap(),
+        &legal
+    );
+
+    assert_eq!(
+        refusal_code(&engine.ismcts(root, r#"{"iterations": 0, "seed": 1}"#)),
+        "malformed_request"
+    );
+    assert_eq!(
+        refusal_code(&engine.ismcts(root, r#"{"iterations": 10}"#)),
+        "malformed_request"
+    );
+    assert_eq!(
+        refusal_code(&engine.ismcts(root, r#"{"iterations": 10, "seed": 1, "x": 1}"#)),
+        "malformed_request"
+    );
+    assert_eq!(
+        refusal_code(&engine.ismcts(9_999, r#"{"iterations": 10, "seed": 1}"#)),
+        "unknown_state"
+    );
 }

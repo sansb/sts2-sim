@@ -1,0 +1,447 @@
+//! The Fool's melodies: `MelodyCmd` (v0.113.0, #4181).
+//!
+//! Authority: v0.113.0 `sts2.dll`, SHA-256
+//! `d009478a54a9b7c2396924a89618c50f9dcbf1503ee3fdb1e8d4aeee3bd66f24`.
+//!
+//! A melody is one of three card tags, `Wah` 6, `Cho` 7 and `Ki` 8 (the
+//! `CardTag` field constants). `MelodyCmd` keeps no state of its own; every
+//! query reads `CombatManager.History`:
+//!
+//! * `MelodyCmd.PlayedThisTurn(player, tag)` (`0x14c4a8`) throws for any
+//!   other tag (IL_0020-IL_006a), then asks whether any `CardPlaysFinished`
+//!   entry (IL_006b-IL_0086) happened this turn, is a card carrying the tag,
+//!   and was played by the player (`<>c__DisplayClass3_0::<PlayedThisTurn>b__0`
+//!   `0x4489b4`, IL_000c-IL_0054). `PlayedWahThisTurn` (`0x14c48b`),
+//!   `PlayedChoThisTurn` (`0x14c494`) and `PlayedKiThisTurn` (`0x14c49d`)
+//!   pass 6, 7 and 8.
+//! * `MelodyCmd.MelodiesThisTurn(player)` (`0x14c5d8`) counts how many of
+//!   the three have been played this turn (IL_000c-IL_0033), 0..=3.
+//! * `MelodyCmd.MelodyCardsPlayedThisTurn(player)` (`0x14c60c`) counts the
+//!   finished plays this turn whose card carries a melody tag.
+//! * `MelodyCmd.IsFirstPlayThisTurn(cardPlay, tag)` (`0x14c534`) reads
+//!   `CardPlaysStarted` (IL_006b-IL_0075) instead: the first started play
+//!   this turn, by that play's player, whose card carries the tag
+//!   (`<>c__DisplayClass4_0::<IsFirstPlayThisTurn>b__0` `0x448a14`), must be
+//!   this play (IL_008b-IL_00a1). Song Path and Violent Chord read it.
+//! * `MelodyCmd.PlayMelodyVfx` (`0x14c648`, body `<PlayMelodyVfx>d__7`
+//!   `0x448b04`) only creates `NWahVfx` / `NChoVfx` / `NKiVfx` and waits
+//!   when a combat room node exists: presentation, no game state.
+//!
+//! "This turn" is `CombatHistoryEntry.HappenedThisTurn` against the
+//! player's combat state, the same window the engine's other
+//! `*_this_turn` history counters reset on.
+//!
+//! [`MelodySet`] is the exact summary those queries need: which tags have a
+//! finished play this turn, which have a started play this turn, and how
+//! many melody cards finished. It is meant to ride on `HotHistory` (four
+//! additive bytes; the two tag sets alone fit the struct's padding),
+//! updated where `play.rs` records `CardPlayFinished` and the play start,
+//! and cleared with the other this-turn counters in `turn.rs`; until then a
+//! card or power that reads it stays refused.
+
+/// A melody tag: `CardTag` Wah 6, Cho 7, Ki 8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum MelodyTag {
+    Wah = 6,
+    Cho = 7,
+    Ki = 8,
+}
+
+impl MelodyTag {
+    /// All three, in `MelodiesThisTurn`'s order (IL_0010, IL_001c, IL_0028).
+    pub const ALL: [Self; 3] = [Self::Wah, Self::Cho, Self::Ki];
+
+    /// The tag's name as the generated card rows carry it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Wah => "Wah",
+            Self::Cho => "Cho",
+            Self::Ki => "Ki",
+        }
+    }
+
+    const fn index(self) -> usize {
+        match self {
+            Self::Wah => 0,
+            Self::Cho => 1,
+            Self::Ki => 2,
+        }
+    }
+
+    const fn bit(self) -> u8 {
+        match self {
+            Self::Wah => 0b001,
+            Self::Cho => 0b010,
+            Self::Ki => 0b100,
+        }
+    }
+
+    /// The melody tags among a card row's tags.
+    pub fn bits_of(tags: &[&str]) -> u8 {
+        Self::ALL
+            .iter()
+            .filter(|tag| tags.contains(&tag.name()))
+            .fold(0, |bits, tag| bits | tag.bit())
+    }
+}
+
+/// Capacity of [`MelodySet`]'s open-play stack: melody-tagged CardPlays that
+/// have started and not yet finished, nested inside one another. A deeper
+/// nest refuses by name rather than dropping an entry.
+pub const MELODY_OPEN_PLAYS: usize = 6;
+
+/// The this-turn melody history of one player.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct MelodySet {
+    /// Tags with a `CardPlaysFinished` entry this turn (bits Wah, Cho, Ki).
+    pub finished: u8,
+    /// Tags with a `CardPlaysStarted` entry this turn (bits Wah, Cho, Ki).
+    pub started: u8,
+    /// `MelodyCardsPlayedThisTurn`: finished plays of melody-tagged cards.
+    pub melody_cards_finished: u16,
+    /// Per tag (Wah, Cho, Ki), the owner's `CardPlaysStarted` entries this
+    /// turn whose card carries it: the `Count` Lost Lute and Motif compare
+    /// with one (`LostLutePower/<AfterCardPlayed>d__6` `0x380328`
+    /// IL_005c-IL_007d, `MotifPower/<AfterCardPlayed>d__6` `0x380e4c`
+    /// IL_005c-IL_007d, predicates `<AfterCardPlayed>b__6_0..2`).
+    pub started_counts: [u16; 3],
+    /// For each melody-tagged CardPlay that has started and not finished,
+    /// innermost last, the tags for which it was `IsFirstPlayThisTurn`
+    /// (`0x14c534`: the first started play this turn carrying the tag). Plays
+    /// nest, so the play that finishes is always the innermost open one.
+    pub open: [u8; MELODY_OPEN_PLAYS],
+    /// How many entries of [`Self::open`] are live.
+    pub open_len: u8,
+    /// Per tag, the card uid of the turn's first started play carrying it,
+    /// recorded when that play finishes and cleared when a later play of the
+    /// same card finishes. `IsFirstPlayThisTurn(cardPlay, tag)` is asked
+    /// only from that play's own AfterCardPlayed walk, which runs after its
+    /// `CardPlayFinished` and before any later play of the same physical
+    /// card can start (the card is in Play throughout), so the uid names
+    /// exactly the asking play (see [`Self::is_first_play_this_turn`]).
+    pub first_uid: [Option<u32>; 3],
+    /// `LullabyPower._proccdThisTurn` (v0.113.0 `get_ProccdThisTurn`
+    /// `0xae623`). Its writers are Lullaby's `AfterApplied` (`0xae63c`) and
+    /// `AfterCardPlayed` (`<AfterCardPlayed>d__12` `0x380514` IL_00a2-IL_00a4),
+    /// both inside the owner's own card plays, and its only reader is that
+    /// `AfterCardPlayed`. `BeforeSideTurnStart` (`0xae68b`) clears it at the
+    /// owner's side start; clearing it with the rest of this set at the
+    /// owner's own side end is the same observation, since no play of the
+    /// owner's card happens between the two.
+    pub lullaby_proccd: bool,
+    /// `ConductorsBaton._triggeredThisTurn` (v0.113.0). Its only writer and
+    /// reader is the relic's `AfterCardPlayed` (`<AfterCardPlayed>d__6`
+    /// `0x3606ac` IL_004f-IL_0070), inside the owner's card plays, and
+    /// `BeforeSideTurnStart` (`0x9a0c2`) clears it at the owner's side start;
+    /// clearing it with this set at the owner's side end is the same
+    /// observation, as for [`Self::lullaby_proccd`].
+    pub conductors_baton_triggered: bool,
+}
+
+impl MelodySet {
+    /// A play of a card with `tags` started. Returns, per tag the card
+    /// carries, whether this play is `IsFirstPlayThisTurn` for it: no
+    /// earlier started play this turn carried the tag.
+    pub fn record_started(&mut self, tags: &[&str]) -> u8 {
+        self.record_started_bits(MelodyTag::bits_of(tags))
+            .unwrap_or_default()
+    }
+
+    /// `MelodyCmd.PlayedThisTurn` (`0x14c4a8`).
+    pub fn played_this_turn(self, tag: MelodyTag) -> bool {
+        self.finished & tag.bit() != 0
+    }
+
+    /// `MelodyCmd.MelodiesThisTurn` (`0x14c5d8`).
+    pub fn melodies_this_turn(self) -> i32 {
+        MelodyTag::ALL
+            .iter()
+            .filter(|tag| self.played_this_turn(**tag))
+            .count() as i32
+    }
+
+    /// The owner's started plays this turn whose card carries `tag`.
+    pub fn started_count(self, tag: MelodyTag) -> u16 {
+        self.started_counts[tag.index()]
+    }
+
+    /// `MelodyCmd.IsFirstPlayThisTurn(cardPlay, tag)` (`0x14c534`) for the
+    /// play of card `uid`, asked from that play's own AfterCardPlayed walk.
+    pub fn is_first_play_this_turn(self, tag: MelodyTag, uid: u32) -> bool {
+        self.first_uid[tag.index()] == Some(uid)
+    }
+
+    /// The turn boundary: every `HappenedThisTurn` window closes.
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+
+impl MelodySet {
+    /// The boundary wire form: `[]` for the empty turn, otherwise
+    /// `[finished bits, started bits, melody cards finished, [Wah, Cho, Ki
+    /// started counts], [open first bits, innermost last], [Wah, Cho, Ki
+    /// first uid or null], lullaby proccd, Conductor's Baton triggered]`.
+    pub fn to_wire(self) -> serde_json::Value {
+        if self == Self::default() {
+            return serde_json::Value::Array(Vec::new());
+        }
+        serde_json::json!([
+            self.finished,
+            self.started,
+            self.melody_cards_finished,
+            self.started_counts,
+            self.open[..usize::from(self.open_len)],
+            self.first_uid,
+            self.lullaby_proccd,
+            self.conductors_baton_triggered,
+        ])
+    }
+
+    /// Parse [`Self::to_wire`]. A finished tag must also have started (a
+    /// `CardPlaysFinished` entry always follows its `CardPlaysStarted`), the
+    /// melody-card count is zero exactly when no tag finished, a tag has a
+    /// started count exactly when it started, an open play's first bits are
+    /// started tags, and a recorded first play's tag finished.
+    pub fn from_wire(value: &serde_json::Value) -> Result<Self, &'static str> {
+        let rows = value.as_array().ok_or(
+            "expected [] or [finished, started, cards, counts, open, first, lullaby, baton]",
+        )?;
+        if rows.is_empty() {
+            return Ok(Self::default());
+        }
+        let [
+            finished,
+            started,
+            cards,
+            counts,
+            open,
+            first,
+            lullaby,
+            baton,
+        ] = rows.as_slice()
+        else {
+            return Err(
+                "expected exactly [finished, started, cards, counts, open, first, lullaby, baton]",
+            );
+        };
+        let bits = |value: &serde_json::Value| {
+            value
+                .as_u64()
+                .filter(|bits| *bits <= 0b111)
+                .map(|bits| bits as u8)
+                .ok_or("melody tag bits outside 0..=7")
+        };
+        let mut set = Self {
+            finished: bits(finished)?,
+            started: bits(started)?,
+            melody_cards_finished: cards
+                .as_u64()
+                .and_then(|count| u16::try_from(count).ok())
+                .ok_or("melody card count outside 0..=65535")?,
+            lullaby_proccd: lullaby.as_bool().ok_or("lullaby proccd is not a bool")?,
+            conductors_baton_triggered: baton
+                .as_bool()
+                .ok_or("Conductor's Baton triggered is not a bool")?,
+            ..Self::default()
+        };
+        let Some([wah, cho, ki]) = counts.as_array().map(Vec::as_slice).and_then(|rows| {
+            <&[serde_json::Value; 3]>::try_from(rows)
+                .ok()
+                .map(|[a, b, c]| [a, b, c])
+        }) else {
+            return Err("expected three melody started counts");
+        };
+        for (slot, count) in set.started_counts.iter_mut().zip([wah, cho, ki]) {
+            *slot = count
+                .as_u64()
+                .and_then(|count| u16::try_from(count).ok())
+                .ok_or("melody started count outside 0..=65535")?;
+        }
+        let open = open.as_array().ok_or("melody open plays are not a list")?;
+        if open.len() > MELODY_OPEN_PLAYS {
+            return Err("too many open melody plays");
+        }
+        for (slot, entry) in set.open.iter_mut().zip(open) {
+            *slot = bits(entry)?;
+        }
+        set.open_len = open.len() as u8;
+        let Some([wah, cho, ki]) = first.as_array().map(Vec::as_slice).and_then(|rows| {
+            <&[serde_json::Value; 3]>::try_from(rows)
+                .ok()
+                .map(|[a, b, c]| [a, b, c])
+        }) else {
+            return Err("expected three melody first plays");
+        };
+        for (slot, uid) in set.first_uid.iter_mut().zip([wah, cho, ki]) {
+            *slot = if uid.is_null() {
+                None
+            } else {
+                Some(
+                    uid.as_u64()
+                        .and_then(|uid| u32::try_from(uid).ok())
+                        .ok_or("melody first play uid outside u32")?,
+                )
+            };
+        }
+        if set.finished & !set.started != 0 {
+            return Err("a finished melody tag never started");
+        }
+        if (set.finished == 0) != (set.melody_cards_finished == 0) {
+            return Err("melody card count disagrees with the finished tags");
+        }
+        for tag in MelodyTag::ALL {
+            if (set.started & tag.bit() != 0) != (set.started_count(tag) > 0) {
+                return Err("melody started count disagrees with the started tags");
+            }
+            if set.first_uid[tag.index()].is_some() && set.finished & tag.bit() == 0 {
+                return Err("a first melody play is recorded for an unfinished tag");
+            }
+        }
+        if set.open[..usize::from(set.open_len)]
+            .iter()
+            .any(|first| first & !set.started != 0)
+        {
+            return Err("an open melody play is first for a tag that never started");
+        }
+        Ok(set)
+    }
+
+    /// [`Self::record_started`] over precomputed tag bits: count the start
+    /// per tag and open the play. `None` when the open stack is full.
+    pub fn record_started_bits(&mut self, bits: u8) -> Option<u8> {
+        if bits == 0 {
+            return Some(0);
+        }
+        let len = usize::from(self.open_len);
+        if len >= MELODY_OPEN_PLAYS {
+            return None;
+        }
+        let mut counts = self.started_counts;
+        for tag in MelodyTag::ALL {
+            if bits & tag.bit() != 0 {
+                counts[tag.index()] = counts[tag.index()].checked_add(1)?;
+            }
+        }
+        let first = bits & !self.started;
+        self.started_counts = counts;
+        self.started |= bits;
+        self.open[len] = first;
+        self.open_len += 1;
+        Some(first)
+    }
+
+    /// The finish of the play of card `uid` whose card carries `bits`:
+    /// close the innermost open play and keep the first-play uids exact.
+    /// `None` when no play is open or the innermost one carries other tags.
+    pub fn record_finished_bits(&mut self, bits: u8, uid: u32) -> Option<()> {
+        if bits == 0 {
+            return Some(());
+        }
+        let len = usize::from(self.open_len.checked_sub(1)?);
+        let first = self.open[len];
+        if first & !bits != 0 {
+            return None;
+        }
+        self.open[len] = 0;
+        self.open_len -= 1;
+        for tag in MelodyTag::ALL {
+            if bits & tag.bit() == 0 {
+                continue;
+            }
+            let slot = &mut self.first_uid[tag.index()];
+            if first & tag.bit() != 0 {
+                *slot = Some(uid);
+            } else if *slot == Some(uid) {
+                // A later play of the turn's first card: its own walk must
+                // not read the earlier play's answer.
+                *slot = None;
+            }
+        }
+        self.finished |= bits;
+        self.melody_cards_finished = self.melody_cards_finished.saturating_add(1);
+        Some(())
+    }
+}
+
+/// The melody tag bits of a card's live `CardModel.Tags`.
+///
+/// `CardModel::get_Tags` (`0x82914`) caches `CanonicalTags`, which the
+/// generated row carries. `KiWhip::get_Tags` (`0xf3862`) is the one Fool
+/// override: `newobj <>z__ReadOnlySingleElementList<CardTag>::.ctor(8)`
+/// (MemberRef `0x0a0017ca` on a TypeSpec over that compiler-generated
+/// TypeDef), the single tag `Ki`, although KiWhip declares no
+/// `CanonicalTags`. No other v0.113.0 card overrides `get_Tags` (every
+/// `get_Tags` method in the assembly was listed).
+pub fn card_tag_bits(spec: &crate::catalog::CardSpec) -> u8 {
+    if spec.identity.id == crate::ids::CardId::KiWhip {
+        return MelodyTag::Ki.bit();
+    }
+    MelodyTag::bits_of(spec.row.tags)
+}
+
+/// Whether a card's live `CardModel.Tags` contain `tag` (see
+/// [`card_tag_bits`]).
+pub fn card_carries(spec: &crate::catalog::CardSpec, tag: MelodyTag) -> bool {
+    card_tag_bits(spec) & tag.bit() != 0
+}
+
+/// Record a started CardPlay body in the melody history. Returns the tags
+/// for which this play is `IsFirstPlayThisTurn`.
+///
+/// Native `CardModel.OnPlayWrapper` appends one `CardPlayStartedEntry` per
+/// generated CardPlay; the engine calls this beside Normality's started-play
+/// count. A melody-tagged start on the monster side refuses: its entry is
+/// outside the player-side window the own-side-end clear models, and no
+/// admitted root has been shown to reach one.
+pub(crate) fn note_play_started(
+    state: &mut crate::hot::HotState,
+    spec: &crate::catalog::CardSpec,
+) -> Result<u8, crate::engine::EngineRefusal> {
+    let bits = card_tag_bits(spec);
+    if bits == 0 {
+        return Ok(0);
+    }
+    if !state.player_side_active {
+        return Err(crate::engine::EngineRefusal::MalformedArgs(
+            "melody CardPlayStarted on the monster side",
+        ));
+    }
+    let mut melody = state.fanouts.fool_melody();
+    let first =
+        melody
+            .record_started_bits(bits)
+            .ok_or(crate::engine::EngineRefusal::CounterOverflow(
+                "melody open CardPlays",
+            ))?;
+    state.fanouts.set_fool_melody(melody);
+    Ok(first)
+}
+
+/// Record a finished CardPlay in the melody history
+/// (`CombatHistory.CardPlayFinished`, the entries `PlayedThisTurn` and
+/// `MelodyCardsPlayedThisTurn` read).
+pub(crate) fn note_play_finished(
+    state: &mut crate::hot::HotState,
+    spec: &crate::catalog::CardSpec,
+    uid: u32,
+) -> Result<(), crate::engine::EngineRefusal> {
+    let bits = card_tag_bits(spec);
+    if bits == 0 {
+        return Ok(());
+    }
+    if !state.player_side_active {
+        return Err(crate::engine::EngineRefusal::MalformedArgs(
+            "melody CardPlayFinished on the monster side",
+        ));
+    }
+    let mut melody = state.fanouts.fool_melody();
+    melody
+        .record_finished_bits(bits, uid)
+        .ok_or(crate::engine::EngineRefusal::MalformedArgs(
+            "melody CardPlayFinished without its open CardPlayStarted",
+        ))?;
+    state.fanouts.set_fool_melody(melody);
+    Ok(())
+}

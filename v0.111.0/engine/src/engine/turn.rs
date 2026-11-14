@@ -6338,6 +6338,7 @@ fn monster_act(
         state.monsters_mut()[index].set_rat_turns_until_summonable(next);
     }
 
+    let was_about_to_blow = state.monsters[index].is_about_to_blow();
     events.push(Event::MonsterMoved {
         uid,
         kind: entry.kind,
@@ -6436,6 +6437,9 @@ fn monster_act(
     if actor_self_stun_parks_its_row(state, index) {
         return Ok(());
     }
+    if waterfall_revived_during_its_own_move(&state.monsters[index], was_about_to_blow) {
+        return Ok(());
+    }
     let monster = &mut state.monsters_mut()[index];
     if !random_ai
         && !matches!(
@@ -6525,6 +6529,48 @@ fn monster_act(
 fn actor_self_stun_parks_its_row(state: &HotState, index: usize) -> bool {
     state.monsters[index].override_state == MonsterOverride::Stunned
         && super::monsters::generic_stun_state_is_exact(state, index)
+}
+
+/// Did a Waterfall Giant die during its own move and revive into the
+/// ABOUT_TO_BLOW sentinel (#4120)? Then the loop stays on ABOUT_TO_BLOW, which
+/// performs next turn, and EXPLODE follows it.
+///
+/// Current v0.111.0 DLL SHA-256
+/// `9cb4f1ad8c9f284aa8fec3122ffd6d780bbf543d875c817abdd12ff63fbf12b4`:
+///
+/// - A retaliation kill inside the move (Thorns on its attack's hit) runs
+///   `SteamEruptionPower/<AfterDeath>d__4::MoveNext` `0x34618c`, whose
+///   `<TriggerAboutToBlowState>d__77::MoveNext` `0x3762a8` IL_00ab-IL_00b1
+///   calls `SetMoveImmediate(AboutToBlowState, force: true)`. `0x825f0`
+///   IL_0024-IL_002b then `ForceCurrentState`s the machine onto
+///   ABOUT_TO_BLOW (the death body in `damage.rs` writes
+///   [`super::monsters::WATERFALL_ABOUT_TO_BLOW_INDEX`]).
+/// - The interrupted move does not mark ABOUT_TO_BLOW performed.
+///   `MoveState/<PerformMove>d__25::MoveNext` `0x31b010` IL_001d-IL_001f sets
+///   `_performedAtLeastOnce` on the state being performed before invoking its
+///   body, so the flag landed on the move that was running.
+///   `MonsterModel/<PerformMove>d__105::MoveNext` `0x31d794` IL_017f-IL_0184
+///   ends a move with only `OnMovePerformed` `0x78e88`, which sets
+///   `_performedFirstMove` and nothing else.
+/// - The next roll leaves ABOUT_TO_BLOW in place. `FindNextMoveState`
+///   `0x78e94` IL_001f-IL_002c returns while the current state cannot
+///   transition away, and `MoveState::get_CanTransitionAway` `0x78ff3`
+///   IL_0001-IL_000f is `_performedAtLeastOnce` for a
+///   `MustPerformOnceBeforeTransitioning` state, which ABOUT_TO_BLOW is
+///   (`WaterfallGiant::GenerateMoveStateMachine` `0xc4eb0` IL_0162-IL_0169).
+///
+/// The move's own tail still runs on the sentinel: `<PressureGunMove>d__74::
+/// MoveNext` `0x375868` IL_00c0-IL_0143 raises the gun damage and applies
+/// Steam Pressure with no liveness test, which the move body already writes.
+///
+/// Native witness `fixtures/issue4120_native/wfg_thorns_own_move.json`: STOMP
+/// into Thorns 3 revives the Giant at Steam Eruption 18, ABOUT_TO_BLOW then
+/// leaves the player untouched, and EXPLODE hits for 18 the turn after.
+fn waterfall_revived_during_its_own_move(monster: &HotMonster, was_about_to_blow: bool) -> bool {
+    monster.kind == MonsterKind::WaterfallGiant
+        && !was_about_to_blow
+        && monster.is_about_to_blow()
+        && monster.loop_pos == super::monsters::WATERFALL_ABOUT_TO_BLOW_INDEX
 }
 
 /// Run the one public, state-authenticated Queen move witness approved by
@@ -11991,6 +12037,9 @@ fn entropy_transform_one(
             "The Scythe DeckVersion transform",
         ));
     }
+    if state.card_states.goopy_deck_row(frozen.card.uid).is_some() {
+        return Err(EngineRefusal::MalformedArgs("Goopy DeckVersion transform"));
+    }
     // A card Dampen tracks is transformed like any other, and its Dampen row
     // is dropped once the original leaves the Hand (#3856). Entropy's
     // `CardCmd::TransformToRandom` (`<TransformToRandom>d__9::MoveNext` RVA
@@ -13983,6 +14032,17 @@ mod tests {
     /// `DeckVersion` in an ordinary fight, before any selection or write.
     #[test]
     fn entropy_refuses_a_linked_scythe_before_public_selection_rng_or_writes() {
+        entropy_refuses_a_deck_linked_card(false);
+    }
+
+    /// #4123: the same for a card with a Goopy `DeckVersion` link; the gate
+    /// reads the link, not the card.
+    #[test]
+    fn entropy_refuses_a_goopy_linked_card_before_public_selection_rng_or_writes() {
+        entropy_refuses_a_deck_linked_card(true);
+    }
+
+    fn entropy_refuses_a_deck_linked_card(goopy: bool) {
         let mut builder = CatalogBuilder::new();
         let scythe = builder
             .intern(CardIdentity {
@@ -14009,10 +14069,17 @@ mod tests {
             flags: crate::hot::CARD_FLAG_DEFAULT_PHYSICAL_STATE,
         };
         state.piles.get_mut(PileId::Hand).make_mut().push(card);
-        state
-            .card_states
-            .set_scythe_deck_links(vec![(card.uid, 0)])
-            .unwrap();
+        if goopy {
+            state
+                .card_states
+                .set_goopy_deck_links(vec![(card.uid, 0)])
+                .unwrap();
+        } else {
+            state
+                .card_states
+                .set_scythe_deck_links(vec![(card.uid, 0)])
+                .unwrap();
+        }
         state
             .monsters_mut()
             .push(crate::hot::HotMonster::new(MonsterKind::Toadpole, 20));
@@ -14031,9 +14098,11 @@ mod tests {
         let events_before = events.clone();
         assert_eq!(
             begin_player_turn(&mut state, &catalog, &mut events),
-            Err(EngineRefusal::MalformedArgs(
+            Err(EngineRefusal::MalformedArgs(if goopy {
+                "Goopy DeckVersion transform"
+            } else {
                 "The Scythe DeckVersion transform"
-            ))
+            }))
         );
         assert_eq!(state, before);
         assert_eq!(events, events_before);
@@ -33516,8 +33585,12 @@ mod tests {
         // block (one `Vec` header), whose one copy-on-write clone here
         // accounts for the +24 bytes over the former 1,692. The allocation
         // count is unchanged.
+        // #4123 added Goopy's cold `DeckVersion` link slot beside The
+        // Scythe's (a second `Option<Arc<_>>`), whose one copy-on-write clone
+        // here accounts for the +4 bytes over the former 1,716 (the store's
+        // allocation rounds up to its alignment).
         assert!(
-            allocations <= 15 && bytes <= 1_716,
+            allocations <= 15 && bytes <= 1_720,
             "Furnace turn transaction allocated {allocations} times ({bytes} bytes)"
         );
     }

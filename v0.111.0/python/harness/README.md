@@ -746,6 +746,430 @@ else: a `STALLED` line or exit 3, any other exception the game logged, or no
 `NAT` line. Before, any logged exception read as "no such option" and
 `drive` could write a scenario with `runs: []` and exit 0.
 
+## Whole runs — `run_env.py`, `replay_run.py`
+
+The probes above drive one fight. `run_env.RunEnv` plays a whole run through
+the game's own run layer: it starts a run the way `NGame.StartNewSingleplayerRun`
+does (acts picked by `ActModel.GetRandomList` on the `act_selection` stream, a
+profile with every epoch unlocked), skips only the scene, and asks a policy for
+every decision. A policy is any callable `decide(decision) -> choice`; a
+decision is plain data (`kind`, `state`, `options`), and every choice is kept in
+`env.trace`. The decision kinds and what a choice is are tabled in the module
+docstring.
+
+```sh
+venv/bin/python run_env.py --seed SPIKE00001 --character Silent --trace-out t.json
+venv/bin/python run_env.py --replay-trace t.json     # same decisions, fresh process
+```
+
+Choices go in through the seams the view uses: `PlayCardAction` and
+`EndPlayerTurnAction` on the input queue, the Event, RestSite and
+TreasureRoomRelic synchronizers, `MerchantEntry.OnTryPurchaseWrapper`, a Python
+`ICardSelector` pushed on `CardSelectCmd`, and `RewardsSet.testSelector`. Where
+the view itself makes a model call, the driver makes it: `CombatRoom.
+OfferRoomEndRewards` after a won fight (`NCombatUi.OnCombatWon`),
+`RelicCmd.Obtain` for an awarded chest relic (`NTreasureRoomRelicCollection`),
+`ActChangeSynchronizer.SetLocalPlayerReady` after a boss, `ResumePreviousRoom`
+after an event's fight. All game code runs on the driver's thread
+(`one_thread.PumpContext`), and any exception the game logs and swallows fails
+the run. A run takes 5 to 15 seconds, and replaying a trace in a new process
+reproduces every decision's options and the final state.
+
+What headless play needed beyond the probes' shims, all in `run_env.boot()`:
+
+- **Display-only view calls**: loc lookups answer "exists" so event options get
+  titles, hover-tip icons and atlases load nothing, audio managers are inert
+  shells, and the Kaiser Crab and Soul Nexus death hooks (animation only) are
+  skipped.
+- **Crystal Sphere** is played without `NCrystalSphereScreen`: `ShowScreen` is
+  skipped and its minigame handed to the policy, which clicks cells as the
+  screen would. The policy sees revealed cells only.
+- **Unguarded view statements in event bodies**: `NGame.Instance` holds an
+  inert shell only while Amalgamator, Punch Off or Dense Vegetation run (their
+  screen shakes are inlined past any patch, so the shell's own fields are
+  shells too), and Trial's `NEventRoom` statements are rewritten to no-ops by a
+  transpiler that drops a statement only if it starts at a view singleton and
+  ends in a void view method with nothing but loads and view, asset or getter
+  calls in between.
+- **TestMode branches in gameplay code.** The harness runs in MegaCrit's test
+  mode, and a census of every `TestMode` check outside view code found three
+  that change play: a shop potion's price jitter
+  (`MerchantPotionEntry::CalcCost`, which in test mode skips a `Shops` draw, so
+  every later shop's cards and potions diverged), and Calling Bell's and
+  Cauldron's rewards (fixed test lists). These run with `TestMode` off for the
+  call (`_real_play_during`). The rest gate VFX, logging or test-only
+  characters.
+
+`replay_run.py RUN_FILE` replays a recorded `.run` through `run_env` and checks
+what the game offers against the record, floor by floor: event options, card
+and relic and potion rewards, chest relics, shop stock, rest options, and the
+floor's change in deck, upgrades, relics, max HP and gold. A `.run` has no
+combat actions and no map coordinates, so the route is the first one matching
+the recorded room types, every fight is ended through `CreatureCmd.Kill`, and
+HP and gold are set to the record after each floor. The acts are the ones the
+record names (the game picks them from the seed and the unlocks at the run's
+start, which a later profile does not always reproduce). A lost run stops on
+the floor the player died on, and a run stops at the first floor that records
+a mod's content (`*.MODDED`).
+
+A `.run` records what was chosen but not always in what order, or which of
+several identical copies. The replay follows the order the game would have
+seen where the record shows it, and otherwise looks at the next capture's
+entry save (`deck_hint`):
+
+- relics from one reward screen are taken in `relic_choices` order (Neow's
+  Bones offers three), and two card rewards on one floor are opened in the
+  order `card_choices` lists them;
+- a choose-a-card screen picks in `cards_gained` order, which is deck order;
+- a removal, transform or enchant takes the copy from the recorded
+  `floor_added_to_deck` (and, for a removal, upgrade level). Copies alike in
+  both, and upgrades, which record only the id, follow the later deck's copy
+  at the same place in deck order;
+- shop purchases are not ordered in the record: Membership Card and The
+  Courier (the relics overriding `ModifyMerchantPrice`) first, then cards,
+  potions and other relics. The Book of Five Rings captures show cards bought
+  before it in the same visit uncounted. A card selection in a shop is for
+  what was just bought: a removal takes the removed card, Royal Stamp or
+  Dolly's Mirror another, and Dolly's Mirror's copy is not a purchase. With
+  Lord's Parasol, which buys the stock on entry, only what it left is
+  compared;
+- potions drunk or thrown away come off the belt before a potion is taken,
+  since that is how a full belt makes room. On a floor without a fight a
+  drunk potion is used through `UsePotionAction` (Foul Potion's gold pays
+  for a shop's buys, Fruit Juice adds max HP). A fight played from its
+  capture spends its own;
+- a card taken back as a special reward (a Thieving Hopper's theft) is taken
+  only when `card_choices` shows it picked, and a fight played in kill mode
+  loses what the record says left the deck there;
+- event options also match by the name the run history gives them
+  (`EventOption.HistoryName`: Doll Room's relics);
+- an ancient that records its pick only as `ancient_choice` is followed by
+  it, and FakeMerchant's relics are bought through its `MerchantInventory`
+  (it has no event options);
+- War Paint and Whetstone upgrade random cards of one type when obtained,
+  so a card taken first from the same reward screen counts. Players take
+  either one first (with an egg relic, the relic first), so the replay runs
+  the relic's own `StableShuffle` on a copy of `Niche`
+  (`RunEnv.predict_upgrades`) and takes the card first only when that order
+  alone gives the recorded `upgraded_cards`;
+- every recorded rest site choice is made in turn: Miniature Tent leaves
+  the other options enabled after a choice (`ShouldDisableRemainingRestSiteOptions`),
+  and `rest_site_step` offers the rest until the policy leaves.
+
+On 120 v0.111.0 A10 single-player runs from the upload corpus (2026-10-29,
+measured before the Trial and Calling Bell fixes): 21,272 checks, 94%
+agreeing; 38 runs agree on every check to the end of the record. 116 played
+to the end of their record; the other 4 stopped in Trial, and do too since
+its fix. The disagreements that
+remain are mostly downstream of the fights the replay does not play: random
+effects that draw from streams combat also draws from (Whetstone's upgrades on
+`Niche`) and anything a fight changes that the record keeps no field for.
+Replaying a run with its `.mcr` combat inputs is what separates those from
+harness divergences. Crystal Sphere's clicks are not recorded, so that floor's
+rewards and gold are not compared.
+
+### Fights from their `.mcr` captures
+
+`replay_run.py RUN_FILE --captures DIR` plays every captured fight from its
+`.mcr` instead of killing it, through the game's own replay path
+(`RunEnv.arm_replay` / `_feed_replay`, after `NMultiplayerTest/<RunReplay>`):
+the recording's action, hook, checksum, choice and reward counters are fast-
+forwarded, its events are fed as the replay runner feeds them, and the
+checksums the game generates are compared in order with the recorded ones. A
+mismatch reports the state diff (our `NetFullCombatState` serialized with the
+game's `PacketWriter` and read back with `mcr_parser`) and the recorded and
+generated checksum contexts around it. Captures are `<SEED>-<NNN>_mcr_*` with
+their `_save_` and `_upload_`. A capture counts only if its encounter is that
+floor's fight and its entry save's `start_time` is the run's: custom and
+shared seeds put several players' captures under one seed, and 385 of the
+5,005 saves on the sampled seeds belong to another run. Fights inside events
+stay on kill.
+
+What following a recording needed:
+
+- **Post-action checksums.** The game computes them from
+  `ActionExecutor.JustBeforeActionFinished`, which `NonInteractiveMode` never
+  subscribes; the driver subscribes each action once.
+- **The played paths, not the test ones.** A global card selector sends a
+  choice down the test path (no choice id, no pause), so `RunEnv` keeps only
+  the local one pushed, and pushes the global one just around a card reward,
+  where a played game opens a screen the harness has not got (#4130). The
+  engine enqueues `ReadyToBeginEnemyTurn` itself outside a replay net
+  service, so the recorded one is skipped.
+  `GameAction.Cancel` defers its task cancel through Godot's `CallDeferred`
+  (native, a segfault headless), so it is replaced by the same steps deferred
+  on the pump. A cancelled action finishing (a potion used on an empty slot)
+  throws under `NonInteractiveMode` and only logs in a played game; the driver
+  takes the logging branch.
+- **Resumes the game already made.** `ResumeActionWithoutSynchronizing`
+  (RVA 0x10fb04) takes an action id (IL_001f) before it looks the action up,
+  so a recorded resume is fed only while its action is still paused for a
+  choice. An action answered by the local selector has resumed itself, and
+  so has one the game answered alone: Hidden Daggers discarding a hand of
+  exactly two records a resume and no choice. Feeding those again put every
+  later action id one ahead.
+- **Hook actions the engine made.** Outside a replay net service the engine
+  enqueues its own hook actions (`RequestEnqueueHookAction`, RVA 0x1105b0,
+  IL_00b9), and `GetHookActionForId` returns the same object until it
+  starts, so a recorded hook action is fed only if `NextHookId` shows the
+  engine has not made it. Feeding it again threw "is in invalid state
+  Executing" at the next turn-start hook that asked for a choice.
+- **Reloads.** A save-and-reload mid-fight leaves the abandoned actions in the
+  capture, then play resumes from a checkpoint (a turn start or the end of an
+  action) with action ids going back. `replay_run.reloads` finds them by that
+  drop, leaves out the abandoned events and checksums, and moves the combat
+  card id counter past the cards they made, which kept their ids. A reload
+  does not always send an id below one seen. Three more signs catch the
+  rest:
+  - an id equal to an earlier action's (two actions never share one);
+  - a card play the previous state cannot make (the card is not in hand, or
+    the energy is short), where an earlier state explains it and the HP
+    jumps back toward that state;
+  - the player's turn number going down.
+
+  About 2.1% of captured fights have a reload. A reload also gives the run
+  a new `RunRngSet`, while what holds the old one keeps drawing from it:
+  monsters (`MonsterModel._runRng`) and the "?" room odds (their
+  `UnknownMapPoint` Rng). A checksum reads the run's, so after a reload the
+  recorded `MonsterAi` counter never moves again in that fight (all 149
+  reload fights in the site corpus) while Shuffle and CombatTargets do, and
+  a later "?" room roll leaves `UnknownMapPoint` where it was. The old set
+  goes on from the checkpoint's state. `RunEnv._reload_run_rng` replaces
+  the run's set where play resumes.
+- **Continues.** Two more holders keep an Rng until the run is rebuilt from
+  a save: the "?" odds and the chest relic picker
+  (`TreasureRoomRelicSynchronizer`, given `TreasureRoomRelics` in
+  `RunManager.InitializeShared`). A save-and-quit and continue rebinds both
+  to the run's set, and then the "?" and chest counters move again (an act
+  or more after the reload in 13 runs of the site corpus). Nothing records a
+  continue, but each "?" roll and each chest draws once, so the counters at
+  the next captured fight say how many of the draws before it came after
+  one: `CaptureReplay.place_continue` calls `RunEnv.continue_run` before the
+  last of them (all 21 such moves in the corpus fit). A continue also
+  restarts the reward-set ids, so a reward set completed before it can share
+  an id with a new one; `arm_replay` forgets completed ids at or past the
+  recording's, without which a Tiny Mailbox rest or Brain Leech waited
+  forever on a set that never completes.
+
+### What a captured fight starts from
+
+A `.run` does not record everything a fight starts from: the deck's order
+(which decides the shuffles), what a fight played in kill mode would have
+drawn from the Rngs or counted on a relic, what a Crystal Sphere's clicks or
+a continue in a shop did. The capture's entry save records all of it, so
+before a captured fight the replay makes the run match it, through the
+game's own models, and reports what had to move (`resynced_from_save` in the
+output):
+
+- the deck's contents and order (`order_deck_like`, `load_inventory_like`);
+- relics, their counters (Tuning Fork, Pen Nib, Joss Paper) and the potion
+  belt;
+- HP, max HP and gold;
+- every run and player Rng's counter and state (`load_rng_like`), keeping
+  the objects so a stale holder after a reload stays stale;
+- the player's and the shared relic grab bags.
+
+The route comes from the saves too: a capture's save lists the map
+coordinates visited in its act, so the replay goes where the player went
+(Winged Boots lets several routes fit the room types; the driver offers its
+free moves through `MapTravel.GetTravelablePointsFrom`). Past the last
+capture of an act, the first route that fits.
+
+Two checks report it. `deck_vs_save` fails when the deck's contents
+differ. `state_vs_save` fails when anything else moved and every fight since
+the last capture was played from its capture, so the move cannot be a
+killed fight's: it is a divergence of the replay's own. Each act's events
+and encounters come from the earliest capture's save too
+(`RunEnv.load_act_rooms`): `GenerateRooms` drops events whose epoch is not
+revealed before the shuffle that also orders the encounters, so the unlocks
+at the run's start decide every list, and a capture's profile is the
+player's later one.
+
+### Handing a run to a policy
+
+`replay_run.replay_to(run, floor, captures)` replays a recorded run up to a
+floor and returns its `RunEnv` waiting on the map before it;
+`env.resume(policy)` plays on from there. A bot can start partway through a
+real run, from the state the player's game had:
+
+```python
+import replay_run, run_env
+env = replay_run.replay_to("RUN.run", 20, captures="CAPTURE_DIR")
+print(env.replay_checks["failed"])          # the replay's checks to that floor
+result = env.resume(run_env.RandomPolicy(seed=1))
+```
+
+### Fights played by the engine's search
+
+A policy with a `fighter` has its fights played by the Rust engine's search
+(`search_fight.py`), the loop the Autopilot mod runs in the live game
+(`mod/AutopilotMod/AutopilotDriver.cs`). The policy still makes every
+decision outside fights.
+
+```python
+import run_env
+from search_fight import SearchFighter
+policy = run_env.RandomPolicy(seed=1)
+policy.fighter = SearchFighter(seconds=0.5, elite_boss_seconds=1.5)
+run_env.RunEnv("Ironclad", 10, "SEED1").play(policy)
+print(policy.fighter.results)       # one dict per fight: outcome, turns, HP, why it stopped
+```
+
+The engine comes from its C ABI crate built natively (`engine.py`):
+`cd sim/v0.111.0/engine/wasm && cargo build --release --locked`, or set
+`STS_ENGINE_LIB` to the built library.
+
+Per fight: the engine is rooted in the run as the game saved it on entering
+the node (`RunEnv.node_save`: with the combat replay writer on, the game keeps
+`ToSave(null)` as the replay's initial state; nothing is written to disk).
+Each player turn it searches from its own state, advances through that turn
+of the best line, and the game plays each action through its action queue
+(`PlayCardAction`, `PotionModel.EnqueueManualUse`, `EndPlayerTurnAction`),
+with the engine's picks answering card choices (`RunEnv.pick_hook`). After
+every action the settled game is compared with the engine's state: HP,
+block, the hand in order, pile sizes, each monster's HP and block. A
+refusal, a disagreement or a choice the plan has no pick for stops the
+search for that fight, and the policy's own combat decisions finish it; the
+result's `detail` says why.
+
+The search knows the seed's RNG, so its fights are not fair-information
+play. `hallway_potions` (0 by default) caps the potions one search may
+drink in a normal fight: it prices a potion at nothing, so uncapped it
+drinks the belt to save a few HP.
+
+10 A10 runs with a random policy outside fights (2026-10-31, all five
+characters, 0.5 s a turn and 1.5 s in elites and bosses): 100 fights, 87
+won, 8 lost, 5 stopped. Every stop was the engine refusing an unmodelled
+mechanic by name (Misery four times, Necrobinder's doom tracking once; see
+#3877); the game and the engine never disagreed. A run takes 0.5 to 2
+minutes.
+
+### A baseline run policy
+
+`baseline_policy.BaselinePolicy` makes the decisions outside fights from what
+A9/A10 players chose, with plain rules where a `.run` records no
+alternatives. Its tables come from `human_stats.py`, built from any folder of
+`.run` files (a profile's `saves/history`, or a corpus):
+
+```bash
+python human_stats.py ~/path/to/runs --out stats.json
+```
+
+```python
+from baseline_policy import BaselinePolicy
+from search_fight import SearchFighter
+policy = BaselinePolicy("stats.json", fighter=SearchFighter(seconds=0.5))
+run_env.RunEnv("Silent", 10, "SEED1").play(policy)
+```
+
+- **Card rewards, boss relics, the Ancient's offer:** a conditional-logit
+  (Bradley-Terry) fit over every offer players saw, with skipping as an
+  option and winning runs weighted three times. It takes the best card, or
+  skips when nothing beats skipping.
+- **Events:** the option players took most often. A `.run` records only the
+  option taken, so this is a frequency, not a fit.
+- **Rest sites:** heal below the HP fraction that agrees with the most
+  recorded rest choices, otherwise smith.
+- **Card selections**, by purpose (`select_cards` decisions carry the
+  `CardSelectCmd` method that asked, e.g. `DeckForRemoval`): remove,
+  transform or discard the lowest-rated card, upgrade the one players
+  upgrade most, and choose the highest-rated one otherwise.
+- **Paths and shops:** rules. Paths prefer chests, elites at high HP, rest
+  sites at low HP, shops with gold; shops remove a basic card or curse
+  first, then buy a card that clearly beats skipping.
+
+Every number is a keyword argument, for a tuner to move. A table built from
+other players' runs stays out of the repository.
+
+### What a recording leaves out
+
+A capture records the player's actions, choices and resumes, and a checksum
+after each action. Three kinds of play reach the game without one, and the
+replay fills each in from what the checksums show:
+
+- **Dev console commands.** A single-player game runs them directly, with
+  no action and no action id (`DevConsole::ProcessCommand` RVA 0x120c1c
+  IL_0047-0051; only multiplayer enqueues a `ConsoleCmdGameAction`).
+  `replay_run.ConsoleFill` infers them and runs the game's own command
+  classes (`RunEnv.console`): before a card play the player could not pay
+  for and the recording shows made (the card left the hand: a click on an
+  unaffordable card also "finishes" a play, with nothing played), `energy`
+  enough for it; before a play of a card still in the draw pile, `draw` as
+  many as the recording took off it; when a checksum disagrees right after one
+  that agreed, and the gap is only HP, energy, gold, stars, block or new
+  cards, the `heal`/`energy`/`gold`/`stars`/`block`/`card` commands that
+  close it; and `kill` for an enemy that dies at full HP as the turn ends
+  with nothing else moving. A command must show as a gain the recording
+  itself made (its HP went up, the card is new to every pile), so an engine
+  that merely loses less HP than the player's is never explained away, and
+  a fill counts only when the checksum taken again (`RunEnv.checksum_now`,
+  the game's own XxHash32 of `NetFullCombatState.FromRun`) equals the
+  recorded one. The commands are listed in the fight's result under
+  `console`. Eight fights in the two samples needed them, five of them one
+  player's: J6878SWH4YTR floor 8 (`energy 4` three times and a `card
+  LEADING_STRIKE Hand`), NQ4P6M87LZJH floor 9 (`energy 10`, `heal 66`),
+  DENN1LA7PRHS floor 27 (`kill 0`), and QKMGZHZL55GC floors 30 (`heal 30`),
+  38 (`energy 20`, `block 30`, `draw 8`), 40, 43 and 45 (`energy`). A recording with console commands is
+  still a faithful replay, but not a fair fight: leave such fights out of
+  any eval set.
+- **A play after a card ended the turn.** Void Form's `PlayerCmd.EndTurn`
+  only marks the player ready; a card played after it gets an action id and
+  is cancelled at once (`ActionQueueSet::EnqueueWithoutSynchronizing` RVA
+  0x10e970 IL_009f, then IL_0188-0203). The replay takes that id
+  (7ZZEJ2NFQ3TH floor 38).
+- **A choice answered by a global selector.** One Power Potion, drunk again
+  after a reload, took its card without a choice id or a resume
+  (`CardSelectCmd/<FromChooseACardScreen>d__16` IL_0073-00ee); the replay
+  answers it the same way, with the card the recording gained
+  (P3M4Q1S4E154 floor 49).
+
+Three reload shapes besides those `reloads` already handled: a reload that
+resumes inside a later reload's abandoned turns still skips the combat card
+ids its own abandoned turn made (ZGFRX9YJV929 floor 11 replays one turn
+three times), and a reload can restore a state from inside an action, after
+its id was taken and before it did anything (JQR2B6CRWUY2 floor 7: Shiv 22
+back in hand, the next action 136, not 135); a checkpoint whose exhaust
+pile holds a card the reload's first state does not is stepped back, and
+the undone action's id skipped. And the checkpoint is never later in the
+game (turn, then phase) than the state play resumes in: QKMGZHZL55GC floor
+48 reloads from turn 17 into turn 16's play phase, and turn 16's end and
+the enemy turn carry no action id for the id rule to see.
+
+The fight that ends a run (the player's death, or the last boss) has no
+floor after it; until 2026-10-30 it was never compared, so earlier counts
+left out each run's last fight.
+
+### Results
+
+Two 30-run samples of the fully captured v0.111.0 A10 runs (2026-10-30). A
+fight agrees when every recorded checksum does; a recording that ends with
+the fight still on (the player quit) agrees if its checksums do, and the
+fight is then killed.
+
+| sample | fights agreeing | checksums agreeing | to the end of the record | no failed check |
+|---|---|---|---|---|
+| the one the fixes were made against | 411 of 411 | 18,982 of 18,982 | 30 runs | 20 runs |
+| 30 other runs (held out) | 428 of 428 | 19,079 of 19,079 | 30 runs | 13 runs |
+
+40 of those fights have a mid-fight reload and 8 console commands. Earlier
+the same day the samples stood at 368 of 373 and 380 of 382, without each
+run's last fight; on 2026-10-29 the first at 278 of 304 (91%), and before
+the capture work at 141 of 218 (65%). The count compared grows as runs stay
+on their record longer.
+
+Out-of-combat checks that still disagree are the record's gaps rather than
+the engine's: whether a card was taken before or after Whetstone when both
+give the same upgrades (the `Niche` draws differ by one), a "?" shop's 80
+gold that no game code explains (QKMGZHZL55GC floor 6, the run whose floor
+30 has a console `heal`: likely `gold 80`), and a shop where a
+continue mid-purchase left Dolly's Mirror both bought and in stock
+(M08LCBT7CR34 floor 30). The capture's save carries the fights past all of
+them.
+
+One capture (U0TESRUFZP3D's Phrog Parasite, the first fight of a fresh
+session) has the elite at creature id 2 where every other Phrog Parasite
+capture has it at 1.
+
 ## Known gaps / next steps (tracked on #275)
 
 - Pin-based .mcr certification needs v0.109-native captures + the sts2_rng

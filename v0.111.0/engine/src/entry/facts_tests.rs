@@ -613,7 +613,8 @@ fn event_roots_are_admitted_only_through_the_allow_list() {
 
     // #3351, #3353: the room-entry listeners whose body is a no-op on the
     // `EventRoom` build through the real save builder, each on its own. The
-    // two that also listen on the rest heal still refuse Dense Vegetation.
+    // one that also listens on the rest heal and is not ported (Red Skull)
+    // still refuses Dense Vegetation; Regal Pillow's is ported (#4106).
     let knight = "ENCOUNTER.MYSTERIOUS_KNIGHT_EVENT_ENCOUNTER";
     let rest_listener = |id: &str| {
         crate::entry::event_combat::REST_HEAL_LISTENERS
@@ -637,6 +638,9 @@ fn event_roots_are_admitted_only_through_the_allow_list() {
             let refusal = refused(&held, dv);
             assert_eq!(refusal.class(), "event_combat_listener_not_modeled");
             assert!(refusal.to_string().contains(id), "{id}");
+        } else if id == "RELIC.REGAL_PILLOW" {
+            // #4106: the pillow's 15 rides on the rest heal (8 + 24 + 15).
+            assert_eq!(document_of(&held, dv, &node_type).hp_entering, 47, "{id}");
         } else {
             assert_eq!(document_of(&held, dv, &node_type).hp_entering, 32, "{id}");
         }

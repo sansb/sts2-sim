@@ -30,7 +30,7 @@
   "with_corpus_demand": 84,
   "zero_corpus_demand": 4,
   "corpus_fights_covered": 1201,
-  "fixtures_covered": 595
+  "fixtures_covered": 597
  },
  "rows": [
   {
@@ -40,7 +40,7 @@
     "ENCOUNTER.KNIGHTS_ELITE"
    ],
    "corpus_fights": 16,
-   "fixtures": 8,
+   "fixtures": 9,
    "module": "content/encounters/elite.py",
    "builder": "_knights",
    "source": "L165-L180",
@@ -1413,7 +1413,7 @@
     "ENCOUNTER.DENSE_VEGETATION_EVENT_ENCOUNTER"
    ],
    "corpus_fights": 1,
-   "fixtures": 1,
+   "fixtures": 2,
    "module": "content/encounters/event.py",
    "builder": "_dense_vegetation",
    "source": "L60-L73",

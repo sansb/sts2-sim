@@ -42,6 +42,24 @@ The hash is what lets us verify the reconstruction byte-for-byte, and the
 game version that wrote a replay is in its header, so tables and replay
 must come from the same build.
 
+The pre-ContentSorter recipe (v0.107.1, and the v0.108.0 tables that can no
+longer be rebuilt) is a different walk, read from the archived v0.107.1
+assembly (`ModelIdSerializationCache.Init`, RVA 0x2052ec):
+
+* the list is `AbstractModelSubtypes.All` itself, one item per TYPE, not
+  `ModelDb.All` — no collapse of a repeated ModelId (IL_0023..IL_0051);
+* it is sorted by `Type.Name`, `String.CompareOrdinal`
+  (`<Init>b__28_0`, RVA 0x348b60, IL_0028..IL_0034); two vanilla types with
+  one name compare equal, and the sort is .NET's unstable introsort;
+* epochs are `EpochModel.AllEpochIds`, the `GetId<T>` array in
+  `get_EpochIds` (RVA 0xe258) in DECLARATION order, unsorted;
+* there are no SavedProperty net ids;
+* the hash appends the int32-LE counts `MaxCategoryId`, `MaxEntryId`,
+  `MaxEpochId` (each a map `Count`, RVA 0x2052b6/c2/ce) after the names
+  (IL_0341..IL_03a5).
+
+`legacy_recipe` picks it when the assembly has no `ContentSorter` type.
+
 Output: sim/v0.111.0/python/mcr_tables.json with entries/categories/epochs/property names
 (net id = index), wire bit sizes, enum tables, and the expected hash.
 
@@ -74,6 +92,12 @@ ENUMS = [
     # through WriteEnum, CombatPileState.pileType is a raw int32.
     "CardKeyword", "PileType",
 ]
+
+# Enums only some builds define, emitted when the assembly has them so an
+# older build's tables stay byte-identical. v0.113.0 added Blitz mode, whose
+# PlayerMapPointHistoryEntry.BlitzMerchantChoices rows carry a WriteEnum
+# (BlitzMerchantHistoryEntry::Serialize, v0.113.0 RVA 0x5c260).
+OPTIONAL_ENUMS = ["BlitzMerchantEntryType"]
 
 
 class RawReader(CilMethodBodyReaderBase):
@@ -165,6 +189,17 @@ def xxhash32(datas, seed=0):
     return h
 
 
+def _compressed_uint(blob, i):
+    """ECMA-335 II.23.2 compressed unsigned int at blob[i]; (value, next)."""
+    b = blob[i]
+    if b & 0x80 == 0:
+        return b, i + 1
+    if b & 0xC0 == 0x80:
+        return ((b & 0x3F) << 8) | blob[i + 1], i + 2
+    return (((b & 0x1F) << 24) | (blob[i + 1] << 16) | (blob[i + 2] << 8)
+            | blob[i + 3]), i + 4
+
+
 class Dll:
     def __init__(self, dll_path=DLL):
         dll_path = Path(dll_path)
@@ -214,6 +249,35 @@ class Dll:
                         val = getattr(insn.operand, "value", insn.operand)
                         if (val >> 24) & 0xFF == 0x02:  # TypeDef
                             rids.append(val & 0xFFFFFF)
+        return rids
+
+    def methodspec_typedefs(self, type_name, method_name):
+        """TypeDef rids that are the single generic argument of each
+        `call <MethodSpec>` in the named method, in IL order."""
+        rids = []
+        for idx in self.typedef_by_name.get(type_name, []):
+            for m in self.typedefs[idx].MethodList:
+                if str(m.row.Name) != method_name or not m.row.Rva:
+                    continue
+                for insn in self.body(m.row).instructions:
+                    val = getattr(insn.operand, "value", insn.operand)
+                    if (not isinstance(val, int)
+                            or (val >> 24) & 0xFF != 0x2B):  # MethodSpec
+                        continue
+                    row = self.md.MethodSpec.rows[(val & 0xFFFFFF) - 1]
+                    blob = bytes(getattr(row.Instantiation, "value",
+                                         row.Instantiation))
+                    # GENERICINST 0x0a, argc 1, CLASS 0x12, TypeDefOrRef
+                    if blob[:3] != b"\x0a\x01\x12":
+                        raise NotImplementedError(
+                            f"{type_name}::{method_name}: MethodSpec "
+                            f"instantiation {blob.hex()} is not one class")
+                    coded, used = _compressed_uint(blob, 3)
+                    if coded & 3 != 0 or used != len(blob):  # 0 = TypeDef
+                        raise NotImplementedError(
+                            f"{type_name}::{method_name}: generic argument "
+                            f"{blob.hex()} is not a TypeDef of this assembly")
+                    rids.append(coded >> 2)
         return rids
 
     def base_typedef_rid(self, rid):
@@ -370,6 +434,69 @@ class Dll:
                 self._prop_attr_cache[id(td)] = plist
 
 
+def legacy_recipe(dll):
+    """True for the pre-ContentSorter `Init` (v0.107.1; see the module doc)."""
+    return "ContentSorter`1" not in dll.typedef_by_name
+
+
+def model_id_of(dll, rid):
+    """`ModelDb.GetId(type)` as (category, entry)."""
+    name, _ = dll.type_name(rid)
+    # category type: ancestor whose base is AbstractModel
+    cat_rid = rid
+    while True:
+        base = dll.base_typedef_rid(cat_rid)
+        if base is None:
+            break
+        base_name, _ = dll.type_name(base)
+        if base_name == "AbstractModel":
+            break
+        cat_rid = base
+    cat_name, _ = dll.type_name(cat_rid)
+    category = slugify(cat_name)
+    if category.endswith("_MODEL"):
+        category = category[:-len("_MODEL")]
+    return category, slugify(name)
+
+
+def legacy_model_items(dll):
+    """The pre-ContentSorter walk: every type, sorted by `Type.Name`."""
+    model_rids = dll.ldtoken_typedefs("AbstractModelSubtypes", ".cctor")
+    if not model_rids:
+        sys.exit("no model types found — AbstractModelSubtypes missing?")
+    names = [dll.type_name(rid)[0] for rid in model_rids]
+    # CompareOrdinal is UTF-16 code-unit order; type names are ASCII, where
+    # that is Python's str order. A non-ASCII name would need a new key.
+    if not all(n.isascii() for n in names):
+        raise NotImplementedError("non-ASCII model type name")
+    items = [(*model_id_of(dll, rid), rid, dll.full_name(rid))
+             for rid in model_rids]
+    # The comparer returns 0 for two vanilla types with one Name (IL_0052..
+    # IL_0059; v0.107.1 has three such pairs, e.g. the Byrdpip monster and
+    # relic), and `List<T>.Sort(Comparison<T>)` is an unstable introsort, so
+    # their order is whatever that algorithm does with the generated array.
+    # `ArraySortHelper<T>` makes the same comparisons in the same order as
+    # the `GenericArraySortHelper<T>` that dotnet_sort transcribes.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from dotnet_sort import dotnet_list_sort
+    return dotnet_list_sort(items, key=lambda x: dll.type_name(x[2])[0]), 0
+
+
+def legacy_epoch_items(dll):
+    """`EpochModel.AllEpochIds`: the `get_EpochIds` array, in its order."""
+    rids = dll.methodspec_typedefs("EpochModel", "get_EpochIds")
+    if not rids:
+        sys.exit("no epoch types found — EpochModel.get_EpochIds missing?")
+    epochs = []
+    for rid in rids:
+        eid = dll.first_ldstr(rid, "get_Id")
+        if eid is None:
+            raise NotImplementedError(
+                f"epoch type {dll.type_name(rid)[0]} has no literal get_Id")
+        epochs.append((eid, dll.full_name(rid)))
+    return epochs
+
+
 def model_items(dll):
     """The sorted (category, entry, type_rid, full_name) list Init walks."""
     model_rids = dll.ldtoken_typedefs("AbstractModelSubtypes", ".cctor")
@@ -403,7 +530,9 @@ def model_items(dll):
 
 
 def epoch_items(dll):
-    """The sorted epoch ids Init walks (EpochModel.AllEpochs)."""
+    """The epoch ids Init walks, in its order, on either recipe."""
+    if legacy_recipe(dll):
+        return legacy_epoch_items(dll)
     # Init reads EpochModel.AllEpochs, the array EpochModel..cctor ldtokens.
     epoch_rids = dll.ldtoken_typedefs("EpochModel", ".cctor")
     if not epoch_rids:
@@ -435,7 +564,8 @@ def main():
     args = ap.parse_args()
 
     dll = Dll(args.dll)
-    items, collapsed = model_items(dll)
+    legacy = legacy_recipe(dll)
+    items, collapsed = (legacy_model_items if legacy else model_items)(dll)
     epochs = epoch_items(dll)
 
     # Everything below mirrors ModelIdSerializationCache.Init's own order,
@@ -460,7 +590,7 @@ def main():
 
     # --- SavedProperty property-name net ids (same pass in the game) ---
     prop_names, prop_seen = [], set()
-    for _cat, _ent, rid, _fn in items:
+    for _cat, _ent, rid, _fn in ([] if legacy else items):
         for _order, pname in dll.saved_properties(rid):
             if pname not in prop_seen:
                 prop_seen.add(pname)
@@ -476,6 +606,11 @@ def main():
             epoch_ids.append(eid)
         chunks.append(eid.encode())  # appended even for a repeated id
 
+    if legacy:
+        # MaxCategoryId, MaxEntryId, MaxEpochId: each map's Count.
+        for count in (len(categories), len(entries), len(epoch_ids)):
+            chunks.append(struct.pack("<i", count))
+
     # --- hash (must equal CombatReplay.modelIdHash) ---
     model_hash = xxhash32(chunks)
 
@@ -487,6 +622,13 @@ def main():
     enums = {}
     for name in ENUMS:
         values, bits = dll.enum_table(name)
+        enums[name] = {"bits": bits,
+                       "values": {str(k): v for k, v in values.items()}}
+    for name in OPTIONAL_ENUMS:
+        try:
+            values, bits = dll.enum_table(name)
+        except (KeyError, LookupError, ValueError, SystemExit):
+            continue
         enums[name] = {"bits": bits,
                        "values": {str(k): v for k, v in values.items()}}
 

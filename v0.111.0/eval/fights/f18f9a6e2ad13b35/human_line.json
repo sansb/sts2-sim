@@ -1,0 +1,48 @@
+{
+ "schema": "sts-eval-human-line-v1",
+ "entry_digest": "f741111d84c09eb62c14cf9773c99032efbb4a31907c1361ce36c24feea977e0",
+ "turns": 2,
+ "actions": [
+  {
+   "kind": "play",
+   "uid": 3,
+   "target": 2
+  },
+  {
+   "kind": "play",
+   "uid": 4,
+   "target": 0
+  },
+  {
+   "kind": "play",
+   "uid": 1
+  },
+  {
+   "kind": "end"
+  },
+  {
+   "kind": "play",
+   "uid": 6,
+   "target": 1
+  },
+  {
+   "kind": "play",
+   "uid": 9,
+   "target": 3
+  }
+ ],
+ "step_digests": [
+  "da44b009f12c447546e41ab63e5dd2c564c24e2c182efa3843cb9725cdc8eee7",
+  "21d0380b70d55346e6f37fb4fc3bfca44bff9c3936519fbcf3d1f284912e533d",
+  "90868fcad479f43bd39291f872d6a5ab45b95705de1ce19e8435ff63997f3d5f",
+  "7af991615c865b8e4dd7be701a3dd859fb0dc15974369b461d791ca87646eb00",
+  "ad7106c6b3b768fcc029267cbc0b42d6dbddb977d8509f2e106028c732d31d30",
+  "e0152ea46c2530556e6b4454dd3a4c0608c2628b31f8f1ec8b520be6170aa67b"
+ ],
+ "terminal": {
+  "hp": 73,
+  "turn": 2,
+  "over": true,
+  "won": true
+ }
+}

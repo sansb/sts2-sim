@@ -1,0 +1,329 @@
+{
+ "game_build": "v0.111.0",
+ "monsters": [
+  {
+   "hp": 19,
+   "kind": "WRIGGLER",
+   "max_hp": 19
+  },
+  {
+   "hp": 21,
+   "kind": "WRIGGLER",
+   "loop_pos": 1,
+   "max_hp": 21,
+   "slot": 1,
+   "uid": 1
+  },
+  {
+   "hp": 20,
+   "kind": "WRIGGLER",
+   "max_hp": 20,
+   "slot": 2,
+   "uid": 2
+  },
+  {
+   "hp": 18,
+   "kind": "WRIGGLER",
+   "loop_pos": 1,
+   "max_hp": 18,
+   "slot": 3,
+   "uid": 3
+  }
+ ],
+ "piles": {
+  "discard": [],
+  "draw": [
+   {
+    "id": "STRIKE_IRONCLAD",
+    "uid": 5,
+    "upgrade": 0
+   },
+   {
+    "id": "POMMEL_STRIKE",
+    "uid": 6,
+    "upgrade": 0
+   },
+   {
+    "id": "STRIKE_IRONCLAD",
+    "uid": 7,
+    "upgrade": 0
+   },
+   {
+    "id": "DEFEND_IRONCLAD",
+    "uid": 8,
+    "upgrade": 0
+   },
+   {
+    "id": "STRIKE_IRONCLAD",
+    "uid": 9,
+    "upgrade": 0
+   },
+   {
+    "id": "ASCENDERS_BANE",
+    "uid": 10,
+    "upgrade": 0
+   },
+   {
+    "id": "FORGOTTEN_RITUAL",
+    "uid": 11,
+    "upgrade": 0
+   },
+   {
+    "id": "STRIKE_IRONCLAD",
+    "uid": 12,
+    "upgrade": 0
+   },
+   {
+    "id": "DEFEND_IRONCLAD",
+    "uid": 13,
+    "upgrade": 0
+   },
+   {
+    "id": "DEFEND_IRONCLAD",
+    "uid": 14,
+    "upgrade": 0
+   },
+   {
+    "id": "DEFEND_IRONCLAD",
+    "uid": 15,
+    "upgrade": 0
+   },
+   {
+    "id": "BASH",
+    "uid": 16,
+    "upgrade": 0
+   },
+   {
+    "id": "UPPERCUT",
+    "uid": 17,
+    "upgrade": 1
+   },
+   {
+    "id": "BLOODLETTING",
+    "uid": 18,
+    "upgrade": 0
+   }
+  ],
+  "hand": [
+   {
+    "enchantment": [
+     "GLAM",
+     1
+    ],
+    "id": "STONE_ARMOR",
+    "uid": 0,
+    "upgrade": 1
+   },
+   {
+    "id": "STOMP",
+    "physical_state": [
+     "PHYSICAL_CARD_STATE",
+     [],
+     0,
+     false,
+     []
+    ],
+    "uid": 1,
+    "upgrade": 0
+   },
+   {
+    "id": "TRUE_GRIT",
+    "uid": 2,
+    "upgrade": 1
+   },
+   {
+    "id": "ULTIMATE_STRIKE",
+    "uid": 3,
+    "upgrade": 0
+   },
+   {
+    "id": "STRIKE_IRONCLAD",
+    "uid": 4,
+    "upgrade": 0
+   }
+  ]
+ },
+ "player": {
+  "after_energy_reset_order": [],
+  "cards_drawn_combat": 5,
+  "dexterity": 1,
+  "entropy_card_pool": "ironclad",
+  "fully_unlocked_potion_pool": true,
+  "gold": 60,
+  "hp": 73,
+  "inky_attack_damage": 0,
+  "lightning_channeled": 0,
+  "max_hp": 80,
+  "next_card_uid": 19,
+  "player_phase": 3,
+  "potion_slots": [
+   "ENTROPIC_BREW",
+   "SPEED_POTION"
+  ],
+  "potions": [
+   "ENTROPIC_BREW",
+   "SPEED_POTION"
+  ],
+  "ps_strikes": 7,
+  "regalite_block_amount": 4,
+  "relics_entering": [
+   "RELIC.BURNING_BLOOD",
+   "RELIC.SILKEN_TRESS",
+   "RELIC.REGAL_PILLOW",
+   "RELIC.ODDLY_SMOOTH_STONE",
+   "RELIC.STRIKE_DUMMY"
+  ],
+  "relics_entering_dispatch_ordered": true,
+  "reward_card_pool": "Ironclad",
+  "reward_card_rarity_odds": "RegularEncounter",
+  "session_bookkeeping": [
+   "misery_ledger",
+   "normality_count",
+   "self_return_uids"
+  ],
+  "splash_unlock_epochs": [
+   "ACT2_B_EPOCH",
+   "ACT3_B_EPOCH",
+   "COLORLESS1_EPOCH",
+   "COLORLESS2_EPOCH",
+   "COLORLESS3_EPOCH",
+   "COLORLESS4_EPOCH",
+   "COLORLESS5_EPOCH",
+   "CUSTOM_AND_SEEDS_EPOCH",
+   "DAILY_RUN_EPOCH",
+   "DARV_EPOCH",
+   "DEFECT1_EPOCH",
+   "DEFECT2_EPOCH",
+   "DEFECT3_EPOCH",
+   "DEFECT4_EPOCH",
+   "DEFECT5_EPOCH",
+   "DEFECT6_EPOCH",
+   "DEFECT7_EPOCH",
+   "EVENT1_EPOCH",
+   "EVENT2_EPOCH",
+   "EVENT3_EPOCH",
+   "IRONCLAD2_EPOCH",
+   "IRONCLAD3_EPOCH",
+   "IRONCLAD4_EPOCH",
+   "IRONCLAD5_EPOCH",
+   "IRONCLAD6_EPOCH",
+   "IRONCLAD7_EPOCH",
+   "NECROBINDER1_EPOCH",
+   "NECROBINDER2_EPOCH",
+   "NECROBINDER3_EPOCH",
+   "NECROBINDER4_EPOCH",
+   "NECROBINDER5_EPOCH",
+   "NECROBINDER6_EPOCH",
+   "NECROBINDER7_EPOCH",
+   "NEOW_EPOCH",
+   "OROBAS_EPOCH",
+   "POTION1_EPOCH",
+   "POTION2_EPOCH",
+   "REGENT1_EPOCH",
+   "REGENT2_EPOCH",
+   "REGENT3_EPOCH",
+   "REGENT4_EPOCH",
+   "REGENT5_EPOCH",
+   "REGENT6_EPOCH",
+   "REGENT7_EPOCH",
+   "RELIC1_EPOCH",
+   "RELIC2_EPOCH",
+   "RELIC3_EPOCH",
+   "RELIC4_EPOCH",
+   "RELIC5_EPOCH",
+   "SILENT1_EPOCH",
+   "SILENT2_EPOCH",
+   "SILENT3_EPOCH",
+   "SILENT4_EPOCH",
+   "SILENT5_EPOCH",
+   "SILENT6_EPOCH",
+   "SILENT7_EPOCH",
+   "UNDERDOCKS_EPOCH"
+  ],
+  "strike_dummy": true
+ },
+ "rng": {
+  "ai": {
+   "counter": 8,
+   "words": [
+    10944219091682744716,
+    16814587142175731493,
+    7949037172732090923,
+    8041514714223925700
+   ]
+  },
+  "combat_orbs": {
+   "counter": 0,
+   "words": [
+    17609732877315919755,
+    198784460612987701,
+    17115979320654251897,
+    12700040103632553494
+   ]
+  },
+  "energy_costs": {
+   "counter": 0,
+   "words": [
+    4826459936399275722,
+    392307257476154066,
+    3146480962970414143,
+    12220787864969741356
+   ]
+  },
+  "generation": {
+   "counter": 0,
+   "words": [
+    13366423046770896647,
+    2730705746929783530,
+    1037791655944712611,
+    3940519104644464289
+   ]
+  },
+  "niche": {
+   "counter": 17,
+   "words": [
+    7995002857298285817,
+    2973284623255242931,
+    10691188241905996776,
+    10502807106824235886
+   ]
+  },
+  "potion_generation": {
+   "counter": 0,
+   "words": [
+    12771036344762405493,
+    2271055644245218502,
+    2435880195828957377,
+    14486608017050578553
+   ]
+  },
+  "rng": {
+   "counter": 219,
+   "words": [
+    5120200534983793786,
+    3534727539940857735,
+    3717961695608363777,
+    5584535799137097273
+   ]
+  },
+  "sel": {
+   "counter": 4,
+   "words": [
+    1408934734023468499,
+    17872734811362648859,
+    4346718442127683673,
+    16930849393135754749
+   ]
+  },
+  "targets": {
+   "counter": 0,
+   "words": [
+    6306661178687099977,
+    12796014979498102999,
+    17049311031293579230,
+    489380297445036785
+   ]
+  }
+ },
+ "schema": "sts-sim-canonical-v2"
+}

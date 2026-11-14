@@ -10109,6 +10109,9 @@ struct CardStateStore {
     /// The Scythe's non-Hopper `DeckVersion` links, `(uid, deck_row)`
     /// ascending by uid (#2941). See [`CardStates::scythe_deck_links`].
     scythe_links: Option<Arc<Vec<(u32, u32)>>>,
+    /// The Goopy enchantment's non-Hopper `DeckVersion` links, `(uid,
+    /// deck_row)` ascending by uid. See [`CardStates::goopy_deck_links`].
+    goopy_links: Option<Arc<Vec<(u32, u32)>>>,
 }
 
 /// The copy-on-write side table of modified card instances, ascending by uid.
@@ -10156,6 +10159,7 @@ impl CardStates {
             encounter: None,
             self_return: None,
             scythe_links: None,
+            goopy_links: None,
         })))
     }
 
@@ -10225,6 +10229,7 @@ impl CardStates {
             && self.0.encounter.is_none()
             && self.0.self_return.is_none()
             && self.0.scythe_links.is_none()
+            && self.0.goopy_links.is_none()
     }
 
     /// Number of modified cards.
@@ -10616,6 +10621,54 @@ impl CardStates {
             return None;
         }
         Arc::make_mut(&mut self.0).scythe_links = (!links.is_empty()).then(|| Arc::new(links));
+        Some(())
+    }
+
+    /// The Goopy enchantment's `DeckVersion` links in an ordinary
+    /// (non-Hopper) fight, `(uid, deck_row)` ascending by uid.
+    ///
+    /// `Player::PopulateCombatState` RVA `0x117a90` clones each run-deck card
+    /// (`CombatState::CloneCard`, IL_002e) and links the clone back to it
+    /// (`set_DeckVersion`, IL_0034-IL_0036). `Goopy::AfterCardPlayed` RVA
+    /// `0xd6030` returns unless the played card is its own (IL_000c-IL_0018),
+    /// adds 1 to the combat copy's `Amount` (IL_0020-IL_002b) and, when
+    /// `Card.DeckVersion != null` (IL_0030-IL_003b), adds 1 to
+    /// `DeckVersion.Enchantment.Amount` (IL_003d-IL_0057). Both start equal
+    /// (the clone copies the enchantment) and that body is the only writer of
+    /// either, so the run-deck Amount is the linked live copy's, and only the
+    /// link is stored. Keyed by uid, the link does not follow a clone, exactly
+    /// as `CardModel::AfterCloned` RVA `0x7d31c` nulls `DeckVersion`
+    /// (IL_0039-IL_003b): a mid-fight copy of a Goopy card grows but carries
+    /// nothing forward. A transform of a linked copy refuses
+    /// ([`crate::engine::monsters::deck_version_link_refuses_transform`]). A
+    /// Thieving Hopper fight carries the same object as a master row instead
+    /// ([`Self::hopper`]), and the two never coexist.
+    pub(crate) fn goopy_deck_links(&self) -> &[(u32, u32)] {
+        self.0.goopy_links.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    /// The Goopy `DeckVersion` row `uid` is linked to, if any.
+    pub(crate) fn goopy_deck_row(&self, uid: u32) -> Option<u32> {
+        let links = self.goopy_deck_links();
+        links
+            .binary_search_by_key(&uid, |link| link.0)
+            .ok()
+            .map(|index| links[index].1)
+    }
+
+    /// Replace the complete Goopy link list. `None` on a repeated uid or
+    /// row; empty canonicalizes to absence.
+    pub(crate) fn set_goopy_deck_links(&mut self, mut links: Vec<(u32, u32)>) -> Option<()> {
+        links.sort_unstable_by_key(|link| link.0);
+        if links.windows(2).any(|pair| pair[0].0 == pair[1].0)
+            || links
+                .iter()
+                .enumerate()
+                .any(|(index, link)| links[..index].iter().any(|prior| prior.1 == link.1))
+        {
+            return None;
+        }
+        Arc::make_mut(&mut self.0).goopy_links = (!links.is_empty()).then(|| Arc::new(links));
         Some(())
     }
 

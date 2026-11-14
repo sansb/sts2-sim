@@ -134,8 +134,7 @@ def _restore_rng_counters(run, save_path):
         if want == 0:
             continue
         stream = prop(rng, propname)
-        fld = stream.GetType().GetField("_counter", ALL)
-        have = int(fld.GetValue(stream))
+        have = host.rng_counter(stream)
         draw = [m for m in stream.GetType().GetMethods(ALL)
                 if str(m.Name) == "NextDouble" and m.GetParameters().Length == 0][0]
         for _ in range(want - have):

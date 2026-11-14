@@ -75,6 +75,19 @@ def call_static(t, name, *args):
     return m.Invoke(None, Array[Object](list(args)) if args else None)
 
 
+def rng_counter(stream):
+    """An `Rng`'s draw counter. v0.111.0 keeps it in the field `_counter`;
+    v0.107.1 declares the auto-property `Counter` instead, so the storage is
+    `<Counter>k__BackingField` (the two assemblies' Field tables, compared by
+    `compare_managed_assemblies.py`)."""
+    t = stream.GetType()
+    fld = (t.GetField("_counter", ALL)
+           or t.GetField("<Counter>k__BackingField", ALL))
+    if fld is None:
+        raise RuntimeError(f"{t}: no draw counter field on this build")
+    return int(fld.GetValue(stream))
+
+
 def call(obj, name, *args):
     m = method(obj.GetType(), name, len(args))
     return m.Invoke(obj, Array[Object](list(args)) if args else None)

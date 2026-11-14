@@ -126,9 +126,10 @@ fn a_corpse_that_kept_its_strength_reloads_as_the_engine_built_it() {
 /// `parked` are the action indices whose result is a parked receipt beside a
 /// corpse holding Strength: the documents the census could not reload. Each
 /// must load. Every other step that loads must project back to itself; a
-/// step that still refuses for another named reason (#3644's other rows, for
-/// example `fa8417ca31149b55` step 29, "Misery power acquisition order") is
-/// outside this test.
+/// step that still refuses for another named reason is outside this test.
+/// (`fa8417ca31149b55` steps 29 and 31 refused "Misery power acquisition
+/// order" over a corpse's leftover debuffs until #4113 stopped validating a
+/// monster `Misery` can never read; they now reload and are pinned below.)
 fn parked_corpse_documents_reload(fixture: &str, parked: &[usize]) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../eval/fights")
@@ -195,5 +196,5 @@ fn parked_corpse_documents_reload(fixture: &str, parked: &[usize]) {
 #[test]
 fn the_fixtures_that_park_beside_a_strength_corpse_reload() {
     parked_corpse_documents_reload("f4051bdad0c87668", &[8]);
-    parked_corpse_documents_reload("fa8417ca31149b55", &[21, 25]);
+    parked_corpse_documents_reload("fa8417ca31149b55", &[21, 25, 29, 31]);
 }

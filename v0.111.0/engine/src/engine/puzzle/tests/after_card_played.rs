@@ -24,6 +24,8 @@ use serde_json::{Value, json};
 
 // #3756: the side-end traces replay through this module's helpers.
 mod constrict_native;
+// #4102: Brightest Flame's own Draw, the same way.
+mod brightest_flame_native;
 
 /// Native power class names and the engine power each one is.
 const POWERS: [(&str, PowerId); 16] = [
@@ -44,6 +46,11 @@ const POWERS: [(&str, PowerId); 16] = [
     ("EnragePower", PowerId::Enrage),
     ("SteamEruptionPower", PowerId::SteamPressure),
 ];
+
+/// Engine powers a snapshot names but a root never sets: the player's own
+/// Weak is native `WeakPower` like a monster's, so it cannot share
+/// [`POWERS`], whose names the root reads back (#4120: STOMP's Weak).
+const SNAPSHOT_ONLY_POWERS: [(&str, PowerId); 1] = [("WeakPower", PowerId::PlayerWeak)];
 
 /// The nine combat streams in the order the traces key them.
 const STREAMS: [(&str, crate::hot::RngStream); 9] = [
@@ -94,10 +101,14 @@ fn powers_of(powers: &crate::powers::Slots<PowerId>) -> Value {
         .iter()
         .filter(|slot| slot.value != 0)
         .map(|slot| {
-            let name = POWERS.iter().find(|(_, id)| *id == slot.key).map_or_else(
-                || format!("ENGINE:{:?}", slot.key),
-                |(name, _)| (*name).to_owned(),
-            );
+            let name = POWERS
+                .iter()
+                .chain(&SNAPSHOT_ONLY_POWERS)
+                .find(|(_, id)| *id == slot.key)
+                .map_or_else(
+                    || format!("ENGINE:{:?}", slot.key),
+                    |(name, _)| (*name).to_owned(),
+                );
             json!([name, slot.value])
         })
         .collect::<Vec<_>>();
@@ -190,7 +201,11 @@ fn snapshot(state: &HotState, catalog: &Catalog, started: i64, finished: i64) ->
         .monsters
         .iter()
         .enumerate()
-        .filter(|(_, monster)| monster.hp_display_is_infinite())
+        // The snapshot reads `HpDisplay` from `CombatState.Creatures`, which
+        // an exploded Giant has left (#4120).
+        .filter(|(_, monster)| {
+            monster.hp_display_is_infinite() && (monster.hp > 0 || kept_dead(monster))
+        })
         .map(|(index, monster)| {
             // `HpDisplay` 1 is Hardened Shell's, 2 the Giant's
             // (`HotMonster::hp_display_is_infinite`).
@@ -1386,6 +1401,48 @@ fn game_piece_and_permafrost_roll_their_targets_in_recorded_order_under_juggerna
     assert_eq!(hp(&plain), hp(&plain_reversed));
 }
 
+/// #4136: Lost Wisp's AoE and the Strike Hellraiser plays out of Game Piece's
+/// draw, in the relics' recorded order on a vouched inventory. Game Piece
+/// first: the Strike rolls among both Toadpoles and kills the weak one, and
+/// the AoE hits the other. Lost Wisp first: the AoE kills the weak one, and
+/// the Strike can only hit the other. An unvouched inventory still refuses.
+#[test]
+fn game_piece_and_lost_wisp_run_in_recorded_order() {
+    let hp = |witness: &Witness| {
+        let terminal = &witness.terminals[0];
+        assert!(!terminal.history.over);
+        terminal
+            .monsters
+            .iter()
+            .map(|monster| monster.hp)
+            .collect::<Vec<_>>()
+    };
+    let piece_first = trace!("wisp_piece_first");
+    let wisp_first = trace!("wisp_wisp_first");
+    for witness in [&piece_first, &wisp_first] {
+        assert_eq!(witness.runs, 1);
+        assert!(witness.parks.is_empty());
+    }
+    assert_eq!(hp(&piece_first), [-1, 15]);
+    assert_eq!(hp(&wisp_first), [-1, 7]);
+    // Without a nested play both orders end in one state.
+    let plain = trace!("wisp_piece_first_plain");
+    let plain_reversed = trace!("wisp_wisp_first_plain");
+    assert_eq!(hp(&plain), hp(&plain_reversed));
+    for (name, text) in [
+        ("wisp_piece_first", trace_text!("wisp_piece_first")),
+        ("wisp_wisp_first", trace_text!("wisp_wisp_first")),
+    ] {
+        let refusal = unvouched_root_admission(text).expect_err(name);
+        assert!(
+            refusal.contains(crate::engine::MissingCapability::ArgumentShape(
+                "Game Piece AfterCardPlayed acquisition order"
+            )),
+            "{name}: {refusal:?}"
+        );
+    }
+}
+
 // ---- Compositions beside another choice owner (#3903) -----------------------
 
 fn admission_of(fixture: &Fixture) -> Result<(), crate::engine::admission::AdmissionRefusal> {
@@ -1930,6 +1987,24 @@ fn hellraisers_side_end_resets_the_count_against_a_giant_still_about_to_blow() {
     assert_eq!(end.turn, 2);
     assert!(end.monsters[0].is_about_to_blow());
     assert_eq!(cap_count(end), 4);
+}
+
+/// #4120: a Waterfall Giant that dies to Thorns on its own STOMP revives
+/// into ABOUT_TO_BLOW and keeps it. The game performs ABOUT_TO_BLOW the next
+/// turn (Steam Eruption 18 snapshotted, the player untouched), then EXPLODE
+/// for 18 the turn after. `main` advanced the loop past the forced state and
+/// exploded for 0 the next turn, ending the fight a turn early; the native
+/// `about` snapshot (Giant alive, 65 HP) is what that broke.
+/// `turn::waterfall_revived_during_its_own_move`.
+#[test]
+fn a_giant_revived_on_its_own_move_performs_about_to_blow_before_exploding() {
+    let witness = native_trace(include_str!(
+        "../../../../fixtures/issue4120_native/wfg_thorns_own_move.json"
+    ));
+    let end = &witness.terminals[0];
+    assert!(end.history.over);
+    assert_eq!(end.hp, 47);
+    assert_eq!(end.turn, 4);
 }
 
 /// No hittable enemy: a Test Subject between forms. `All` over no enemy is

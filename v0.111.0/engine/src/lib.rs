@@ -21,6 +21,7 @@ pub mod catalog;
 pub mod content_tables;
 pub mod coverage;
 pub mod decimal;
+pub mod deck_output;
 pub mod dotnet_sort;
 pub mod encounters;
 pub mod engine;

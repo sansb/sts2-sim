@@ -431,8 +431,9 @@ pub(crate) fn whispering_earring_child_selection_is_vakuu_resolved(
 /// Each of those has a public-action witness under the selector
 /// (`draw::tests`). The rest of the three families is not this:
 ///
-/// - Fetch (`0x39de84`, Draw IL_0120) is excluded by name. It awaits the
-///   same command, but no witness ran it under the selector.
+/// - Fetch (`0x39de84`, Draw IL_0120) and Brightest Flame (`0x38f4b8`,
+///   Draw IL_00be, a Draw tail since #4102) are excluded by name. Each
+///   awaits the same command, but no witness ran it under the selector.
 /// - Burning Pact's `ExhaustDraw` step selects before it draws (`<OnPlay>d__5`
 ///   RVA `0x390434`, `FromHand` IL_004c), and Glimmer is resolved by the
 ///   caller. Every other selecting child is unresolved.
@@ -455,7 +456,7 @@ fn drawing_child_meets_only_stratagem(spec: &CardSpec, catalog: &Catalog) -> boo
     use crate::ids::CardId;
     !matches!(
         spec.identity.id,
-        CardId::Fetch | CardId::Constellation | CardId::HuddleUp
+        CardId::Fetch | CardId::Constellation | CardId::HuddleUp | CardId::BrightestFlame
     ) && (0..spec.row.steps.len()).any(|index| {
         cardplay_no_result_draw_step_is_exact(spec, catalog, index)
             || cardplay_owned_draw_tail_step_is_exact(spec, catalog, index)

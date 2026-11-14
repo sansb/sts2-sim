@@ -274,28 +274,40 @@ pub(crate) fn static_body_enchantment_identity_is_exact(spec: &CardSpec) -> bool
                 crate::content_tables::CardType::Attack,
                 _
             ) | (EnchantmentId::Nimble, _, true)
-        ) || nimble_entrench_identity_is_exact(spec))
+        ) || nimble_unlisted_identity_is_exact(spec))
 }
 
-/// Nimble on Entrench (#3756).
+/// Nimble on a card the frozen registry list does not name: Entrench (#3756)
+/// and Mirage (#4077).
 ///
 /// `Nimble::CanEnchant` (v0.111.0 RVA `0xd622e`, IL_0001-IL_0010) is the base
-/// test and `card.GainsBlock`, and `Entrench::get_GainsBlock` (RVA `0xdeac1`)
-/// is the constant `true`, so the game offers the pair. The generated
-/// `nimble_eligible` column comes from the frozen registry list, which does
-/// not name Entrench, so the pair is admitted here by identity instead of by
-/// that column. Its one effect is the additive in
-/// `damage::modified_card_block_decimal`.
+/// test and `card.GainsBlock`, and both cards' `get_GainsBlock` is the
+/// constant `true` (Entrench RVA `0xdeac1`, Mirage RVA `0xe5ad0`), so the game
+/// offers the pair. The generated `nimble_eligible` column comes from the
+/// frozen registry list, which names neither, so each pair is admitted here by
+/// identity instead of by that column. Its one effect is the additive in
+/// `damage::modified_card_block_decimal`, which needs the gain to name the
+/// card's `cardPlay` as its source:
 ///
-/// The DLL has eight more `get_GainsBlock` overrides the frozen list lacks
-/// (Demonic Shield, Expect a Fight, Fisticuffs, Mimic, Mirage, Sacrifice,
-/// Sovereign Blade, Stack). None was read for this change and each stays
-/// refused under the enchantment's name.
-pub(crate) fn nimble_entrench_identity_is_exact(spec: &CardSpec) -> bool {
+/// * Entrench: `Entrench/<OnPlay>d__5::MoveNext` RVA `0x39bd00` IL_001d-IL_0046,
+///   an unpowered `CreatureCmd.GainBlock(creature, creature.Block, 12,
+///   cardPlay, false)`.
+/// * Mirage: `Mirage/<OnPlay>d__9::MoveNext` RVA `0x3ad1f8` IL_001d-IL_005a,
+///   `CreatureCmd.GainBlock(owner.Creature, CalculatedBlock.Calculate(target),
+///   CalculatedBlock.Props, cardPlay, false)`. `CalculatedVar::Calculate` RVA
+///   `0x101484` is `base + extra * multiplier` (IL_0046-IL_0075) and reads no
+///   enchantment, so Nimble is added once, by `Hook::ModifyBlock`, as for any
+///   powered card Block ([`crate::steps::silent_uncommon`]'s Mirage body).
+///
+/// The DLL has seven more `get_GainsBlock` overrides the frozen list lacks
+/// (Demonic Shield, Expect a Fight, Fisticuffs, Mimic, Sacrifice, Sovereign
+/// Blade, Stack). None was read for these changes and each stays refused
+/// under the enchantment's name.
+pub(crate) fn nimble_unlisted_identity_is_exact(spec: &CardSpec) -> bool {
     spec.identity
         .enchantment
         .is_some_and(|enchantment| matches!(enchantment.id, EnchantmentId::Nimble))
-        && matches!(spec.identity.id, CardId::Entrench)
+        && matches!(spec.identity.id, CardId::Entrench | CardId::Mirage)
         && matches!(spec.identity.upgrade, 0 | 1)
         && crate::content_tables::card_row(spec.identity.id, spec.identity.upgrade)
             == Some(spec.row)
@@ -1303,6 +1315,18 @@ pub(crate) fn cardplay_owned_draw_tail_source_step_is_exact(
                 1,
                 StepKind::GlimmerExact,
                 [Arg::I(4), Arg::I(1)]
+            )
+            | (
+                CardId::BrightestFlame,
+                0,
+                StepKind::BrightestFlameExact,
+                [Arg::I(2), Arg::I(2), Arg::I(2)]
+            )
+            | (
+                CardId::BrightestFlame,
+                1,
+                StepKind::BrightestFlameExact,
+                [Arg::I(3), Arg::I(3), Arg::I(2)]
             )
     )
 }
@@ -11246,6 +11270,7 @@ enum CardPlayDrawReturnKind {
     ExpertiseResult,
     GambleTail,
     GlimmerResult,
+    BrightestFlameTail,
 }
 
 fn cardplay_draw_return_kind(
@@ -11272,6 +11297,7 @@ fn cardplay_draw_return_kind(
         CardId::Expertise => CardPlayDrawReturnKind::ExpertiseResult,
         CardId::CalculatedGamble => CardPlayDrawReturnKind::GambleTail,
         CardId::Glimmer => CardPlayDrawReturnKind::GlimmerResult,
+        CardId::BrightestFlame => CardPlayDrawReturnKind::BrightestFlameTail,
         _ => return None,
     })
 }
@@ -11319,6 +11345,7 @@ fn cardplay_draw_expected_requested(
         // `cardplay_draw_record_is_exact`), so there is no static expected.
         CardPlayDrawReturnKind::GambleTail => return None,
         CardPlayDrawReturnKind::GlimmerResult => 3 + usize::from(spec.identity.upgrade),
+        CardPlayDrawReturnKind::BrightestFlameTail => 2 + usize::from(spec.identity.upgrade),
         CardPlayDrawReturnKind::NoResult => match (source.kind, source.args) {
             (StepKind::Draw, [Arg::I(amount)]) => usize::try_from(*amount).ok()?,
             (StepKind::DrumOfBattleExact, []) => 2,
@@ -11548,6 +11575,9 @@ pub(crate) fn resume_cardplay_owned_draw(
             crate::steps::single_pile_selection::resume_glimmer_after_draw(
                 state, catalog, &spec, events,
             )
+        }
+        CardPlayDrawReturnKind::BrightestFlameTail => {
+            crate::steps::neutral::resume_brightest_flame_after_draw(state, catalog, &spec, events)
         }
         _ => Err(EngineRefusal::ContinuationNotModeled),
     }

@@ -4213,21 +4213,35 @@ mod tests {
         assert!(crate::engine::monsters::thieving_hopper_deck_payload_is_exact(&state, &catalog));
     }
 
-    /// #2941: Primal Force refuses an Attack still linked to an ordinary
-    /// fight's `DeckVersion` (`monsters::deck_version_link_refuses_transform`); the gate
-    /// reads the link, not the card id.
+    /// #2941, #4123: Primal Force refuses an Attack still linked to an
+    /// ordinary fight's The Scythe or Goopy `DeckVersion`
+    /// (`monsters::deck_version_link_refuses_transform`); the gate reads the
+    /// link, not the card id.
     #[test]
     fn primal_force_refuses_a_deck_version_linked_attack_before_public_play_mutation() {
+        for goopy in [false, true] {
+            primal_force_refuses_a_linked_attack(goopy);
+        }
+    }
+
+    fn primal_force_refuses_a_linked_attack(goopy: bool) {
         let (mut state, catalog, source, strike, _defend, _sovereign) = primal_fixture(0);
         state
             .piles
             .get_mut(PileId::Hand)
             .make_mut()
             .extend([source, strike]);
-        state
-            .card_states
-            .set_scythe_deck_links(vec![(strike.uid, 0)])
-            .unwrap();
+        if goopy {
+            state
+                .card_states
+                .set_goopy_deck_links(vec![(strike.uid, 0)])
+                .unwrap();
+        } else {
+            state
+                .card_states
+                .set_scythe_deck_links(vec![(strike.uid, 0)])
+                .unwrap();
+        }
         let before = state.clone();
         let mut events = vec![Event::TurnBegan { turn: 99 }];
         let events_before = events.clone();

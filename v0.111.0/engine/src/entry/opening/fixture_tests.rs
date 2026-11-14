@@ -8831,12 +8831,10 @@ fn a_stone_cracker_hopper_fight_keeps_its_master_rows_unupgraded_and_opens() {
     );
 }
 
-/// A Hopper pile's expected post-deal uids are the deck rows it carried, and
-/// that answer is taken ahead of the Tea of Discourtesy strict order
-/// (`expected_identity_order`). Tea refuses earlier in `build`, so the branch
-/// order is witnessed on the function directly.
+/// A Hopper pile's expected post-deal uids are the deck rows it carried
+/// (`expected_identity_order`), not `0..n-1`.
 #[test]
-fn a_hopper_pile_is_held_to_its_deck_rows_ahead_of_the_tea_order() {
+fn a_hopper_pile_is_held_to_its_deck_rows() {
     use super::expected_identity_order;
     let built = pre_hook(&hopper_case(&[])).expect("the Hopper pre-hook half builds");
     let carried: Vec<Option<u64>> = built.document.piles["draw"]
@@ -8844,12 +8842,7 @@ fn a_hopper_pile_is_held_to_its_deck_rows_ahead_of_the_tea_order() {
         .map(|card| card.uid)
         .collect();
     assert_ne!(carried, (0..10).map(Some).collect::<Vec<_>>());
-    for relics in [vec![], vec!["RELIC.TEA_OF_DISCOURTESY".to_string()]] {
-        assert_eq!(
-            expected_identity_order(&built.document, &relics, None),
-            carried
-        );
-    }
+    assert_eq!(expected_identity_order(&built.document, None), carried);
 }
 
 // ---------------------------------------------------------------------------
@@ -9624,7 +9617,7 @@ fn the_uid_check_admits_blessed_antlers_pre_deal_dazed_and_nothing_else() {
     let case = with_relic("RELIC.BLESSED_ANTLER");
     let built = pre_hook(&case).expect("the pre-hook opening builds");
     let opened = open(&case).expect("Blessed Antler opens").document;
-    let expected = expected_identity_order(&built.document, &[], None);
+    let expected = expected_identity_order(&built.document, None);
     assert_eq!(expected.len(), 10);
     assert_eq!(
         check_card_identity_allocation(&opened, &expected, 3),
@@ -10562,33 +10555,23 @@ fn a_ghost_seed_owner_keeps_the_shuffled_numbering_through_the_fixup() {
     );
 }
 
-/// A Tea of Discourtesy owner is held to the strict `0..n-1` order, whatever
-/// the fixup did (`expected_identity_order`).
+/// The post-fixup numbering is `0..n-1` over an Innate deck, and the Ghost
+/// Seed numbering fails it at the moved card (`expected_identity_order`).
 ///
-/// Reached through `build` by a spent Tea only (a charged one defers the
-/// fixup, #3756), so the branch is witnessed on the two functions
-/// directly. The oracle, for the record: with `CombatsLeft = 0`
-/// and the Writhe row, Tea allocates nothing and the hand opens `WRITHE:0`
-/// (`a55a448c…`); with `CombatsLeft = 1` it allocates over the shuffled pile
-/// and opens `WRITHE:4` with two Dazed at uids 11 and 12 (`d5c4c1c5…`). The
-/// strict order refuses the spent-Tea case's reordered Writhe rather than
-/// read the counter, and the live one's two extra cards on the count.
+/// The oracle, for the record, with the Writhe row and Tea of Discourtesy:
+/// with `CombatsLeft = 0` Tea allocates nothing and the hand opens
+/// `WRITHE:0` (`a55a448c…`, witnessed through `build` by
+/// `a_charged_tea_of_discourtesy_inserts_into_the_shuffled_pile`); with
+/// `CombatsLeft = 1` it allocates over the shuffled pile and opens `WRITHE:4`
+/// with two Dazed at uids 11 and 12 (`d5c4c1c5…`).
 #[test]
-fn a_tea_of_discourtesy_owner_is_held_to_the_strict_order() {
+fn the_post_fixup_order_refuses_a_ghost_seed_numbering() {
     use super::{check_card_identity_allocation, expected_identity_order};
     let case = with_deck_front(&[deck_card("WRITHE")]);
     let built = pre_hook(&case).expect("the pre-hook opening builds");
     let opened = open(&case).expect("the Innate deck opens").document;
     let strict: Vec<Option<u64>> = (0..11).map(Some).collect();
-    assert_eq!(expected_identity_order(&built.document, &[], None), strict);
-    assert_eq!(
-        expected_identity_order(
-            &built.document,
-            &["RELIC.TEA_OF_DISCOURTESY".to_string()],
-            None
-        ),
-        strict
-    );
+    assert_eq!(expected_identity_order(&built.document, None), strict);
 
     // The Ghost Seed numbering (shuffled positions carried through the fixup)
     // passes its own expectation and fails the strict one at position 0.
@@ -10599,7 +10582,7 @@ fn a_tea_of_discourtesy_owner_is_held_to_the_strict_order() {
     );
     let ghost_pre = pre_hook(&ghost).expect("the Ghost Seed pre-hook builds");
     let ghost_opened = open(&ghost).expect("Ghost Seed opens").document;
-    let carried = expected_identity_order(&ghost_pre.document, &[], None);
+    let carried = expected_identity_order(&ghost_pre.document, None);
     assert_eq!(carried[0], Some(4));
     assert_eq!(
         check_card_identity_allocation(&ghost_opened, &carried, 0),
@@ -12044,7 +12027,7 @@ fn a_fresh_uid_off_the_hands_tail_refuses() {
     let case = puzzlebox_case("CHARACTER.NECROBINDER");
     let built = pre_hook(&case).expect("the pre-hook opening builds");
     let opened = open(&case).expect("the Puzzlebox opens").document;
-    let expected = expected_identity_order(&built.document, &[], None);
+    let expected = expected_identity_order(&built.document, None);
     assert_eq!(
         check_card_identity_allocation(&opened, &expected, 0),
         Ok(())
@@ -15505,9 +15488,10 @@ fn a_jeweled_mask_innate_power_lift_clamps_the_deferred_draw() {
 }
 
 /// #3404: which openings defer the fixup. One of the three turn-one
-/// Draw-order relics, and none of the three owners whose uid stamping has its
-/// own contract (Thieving Hopper, Ghost Seed, a spent Tea of Discourtesy).
-/// #3756: a charged Tea defers on its own, and only without the other two.
+/// Draw-order relics, and neither of the two owners whose uid stamping has its
+/// own contract (Thieving Hopper, Ghost Seed). #3756: a charged Tea defers on
+/// its own, and only without the other two. #4077: a spent Tea is inert and
+/// leaves the relic's answer as it was.
 #[test]
 fn only_a_draw_order_relic_without_a_stamping_owner_defers_the_fixup() {
     use super::defers_turn_one_fixup;
@@ -15526,12 +15510,14 @@ fn only_a_draw_order_relic_without_a_stamping_owner_defers_the_fixup() {
             !defers_turn_one_fixup(&set(&[relic]), true, false),
             "{relic} hopper"
         );
-        for owner in ["RELIC.GHOST_SEED", "RELIC.TEA_OF_DISCOURTESY"] {
-            assert!(
-                !defers_turn_one_fixup(&set(&[relic, owner]), false, false),
-                "{relic} {owner}"
-            );
-        }
+        assert!(
+            !defers_turn_one_fixup(&set(&[relic, "RELIC.GHOST_SEED"]), false, false),
+            "{relic} Ghost Seed"
+        );
+        assert!(
+            defers_turn_one_fixup(&set(&[relic, "RELIC.TEA_OF_DISCOURTESY"]), false, false),
+            "{relic} beside a spent Tea"
+        );
     }
     assert!(!defers_turn_one_fixup(
         &set(&["RELIC.RADIANT_PEARL"]),
@@ -15778,7 +15764,7 @@ fn the_uid_check_holds_radiant_pearls_luminesce_to_the_hand_head() {
     let case = with_relic("RELIC.RADIANT_PEARL");
     let built = pre_hook(&case).expect("the pre-hook opening builds");
     let opened = open(&case).expect("Radiant Pearl opens").document;
-    let expected = expected_identity_order(&built.document, &[], None);
+    let expected = expected_identity_order(&built.document, None);
     let head = PreDeal {
         hand_head: 1,
         ..PreDeal::default()
@@ -15910,7 +15896,11 @@ fn a_charged_tea_of_discourtesy_opens_with_two_dazed_and_spends_the_charge() {
 /// pile, and the engine's deferred fixup then carries Writhe to the hand's
 /// head. The frozen oracle opened this save the same way: `WRITHE:4` with
 /// the Dazed on uids 11 and 12 (see
-/// `a_tea_of_discourtesy_owner_is_held_to_the_strict_order`).
+/// `the_post_fixup_order_refuses_a_ghost_seed_numbering`).
+///
+/// The spent twin (#4108) creates nothing (`0x3324dc` `IL_001e`-`IL_0026`),
+/// so it is restamped in post-fixup order like a deck with no Tea: it opens
+/// `WRITHE:0` with the no-Tea case's piles, the oracle's `a55a448c…`.
 #[test]
 fn a_charged_tea_of_discourtesy_inserts_into_the_shuffled_pile() {
     let tea = |combats_left: i64| {
@@ -15947,11 +15937,88 @@ fn a_charged_tea_of_discourtesy_inserts_into_the_shuffled_pile() {
     fixed.remove(4);
     fixed.insert(0, Some(4));
     assert_eq!(deck_uids_in_deal_order(&opened), fixed);
-    // The spent twin keeps the strict order and so refuses the reordered pile.
-    assert!(matches!(
-        open(&tea(0)),
-        Err(OpeningRefusal::CardIdentityAllocationDiverged { .. })
-    ));
+    let spent = open(&tea(0))
+        .expect("a spent Tea over an Innate deck opens")
+        .document;
+    let without = open(&with_deck_front(&[deck_card("WRITHE")]))
+        .expect("the Innate deck opens")
+        .document;
+    assert_eq!(
+        hand_ids_and_uids(&spent)[0],
+        ("WRITHE".to_string(), Some(0))
+    );
+    assert_eq!(
+        deck_uids_in_deal_order(&spent),
+        (0..11).map(Some).collect::<Vec<_>>()
+    );
+    assert_eq!(spent.piles, without.piles);
+    assert!(
+        python_view(&spent)
+            .differential_digest()
+            .starts_with("a55a448c"),
+        "{}",
+        python_view(&spent).differential_digest()
+    );
+}
+
+/// #4077: a spent Tea of Discourtesy beside Blessed Antler over a deck the
+/// turn-one fixup reorders. The spent body leaves before making a card
+/// (`TeaOfDiscourtesy/<BeforeCombatStart>d__16::MoveNext` `0x3324dc`
+/// IL_001e-IL_0026) and `SetupPlayerTurn`'s fixup reads no relic
+/// (`<SetupPlayerTurn>d__102::MoveNext` `0x3f6c6c`, after
+/// `Hook::BeforeHandDraw` at IL_0177; Innate to the top at IL_0324-IL_0360),
+/// so Antler draws its three insert indexes against the shuffled pile with
+/// or without the spent Tea, and the Innate Writhe is carried past them.
+/// Before #4077 the spent owner fixed the pile first, which put Writhe on
+/// top before the inserts (run E03R0YYE035J floor 37: an Innate Aggression+
+/// dealt beside two Dazed where native dealt one).
+#[test]
+fn a_spent_tea_of_discourtesy_beside_blessed_antler_inserts_into_the_shuffled_pile() {
+    let antler = |spent_tea: bool| {
+        let mut case = with_deck_front(&[deck_card("WRITHE")]);
+        relic(
+            &mut case,
+            serde_json::json!({"floor_added_to_deck": 1, "id": "RELIC.BLESSED_ANTLER"}),
+        );
+        if spent_tea {
+            relic(
+                &mut case,
+                serde_json::json!({
+                    "floor_added_to_deck": 1, "id": "RELIC.TEA_OF_DISCOURTESY",
+                    "props": {"ints": [{"name": "CombatsLeft", "value": 0}]}}),
+            );
+        }
+        case
+    };
+    let pre_hook_draw = |case: &Value| {
+        pre_hook(case)
+            .expect("the pre-hook opening builds")
+            .document
+            .piles["draw"]
+            .iter()
+            .map(|card| (card.id.clone(), card.uid))
+            .collect::<Vec<_>>()
+    };
+    let alone = pre_hook_draw(&antler(false));
+    assert_ne!(alone[0].0, "WRITHE", "Antler alone defers the fixup");
+    assert_eq!(
+        pre_hook_draw(&antler(true)),
+        alone,
+        "a spent Tea leaves the pre-hook pile shuffled"
+    );
+    let opened = |spent_tea: bool| {
+        open(&antler(spent_tea))
+            .unwrap_or_else(|refusal| panic!("spent Tea {spent_tea}: {refusal}"))
+            .document
+    };
+    let (without, with) = (opened(false), opened(true));
+    assert_eq!(hand_ids_and_uids(&with)[0].0, "WRITHE");
+    assert_eq!(with.piles, without.piles);
+    assert_eq!(with.rng, without.rng);
+    assert_eq!(
+        with.player.get("tea_discourtesy_combats_left"),
+        Some(&Value::from(0))
+    );
 }
 
 /// `tea_of_discourtesy_combats_left`'s charged refusals (#3756): each relic
@@ -16950,8 +17017,7 @@ fn whispering_earring_allocation_check_refuses_what_the_loop_cannot_produce() {
     use super::{PreDeal, check_card_identity_allocation, expected_identity_order};
     let case = with_whispering_earring(empty_belt_case());
     let built = pre_hook(&case).expect("the pre-hook builds");
-    let relics = entry_facts(&case).relic_entry.relics_entering;
-    let expected = expected_identity_order(&built.document, &relics, None);
+    let expected = expected_identity_order(&built.document, None);
     let earring = PreDeal {
         whispering_earring: true,
         ..PreDeal::default()

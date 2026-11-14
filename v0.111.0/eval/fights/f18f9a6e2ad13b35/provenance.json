@@ -1,0 +1,15 @@
+{
+ "schema": "sts-eval-provenance-v1",
+ "build": "v0.111.0",
+ "seed": "8E8LLXE560X5",
+ "node": 13,
+ "encounter": "ENCOUNTER.DENSE_VEGETATION_EVENT_ENCOUNTER",
+ "node_type": "monster",
+ "character": "IRONCLAD",
+ "ascension": 10,
+ "capture_sha256": "c0adb23829333b9b6d0e926f1a5465b6a89e7f4d441fcc25b591ef1c28ffb5c9",
+ "save_sha256": "8fbb1f4914e04d0a2dbb9f06d398958cf22b762b314d25512ae3139fb298e703",
+ "entry_digest": "f741111d84c09eb62c14cf9773c99032efbb4a31907c1361ce36c24feea977e0",
+ "checksummed": true,
+ "encounter_source": "explicit_capture_pair"
+}

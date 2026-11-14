@@ -1571,4 +1571,80 @@ mod tests {
             })
         });
     }
+
+    /// #4077: Nimble on Mirage. Mirage's gain names its `cardPlay`
+    /// (`Mirage/<OnPlay>d__9::MoveNext` RVA `0x3ad1f8` IL_001d-IL_005a), so
+    /// `Hook::ModifyBlock` adds Nimble's Amount to the living enemies' summed
+    /// Poison before Dexterity: Poison 3 + 4 (the dead enemy's 5 does not
+    /// count), Nimble 2 and Dexterity 1 is 10 Block; unenchanted it is 8. The
+    /// pair is admitted by identity, upgraded or not.
+    #[test]
+    fn nimble_mirage_adds_its_amount_to_the_summed_poison() {
+        for (upgrade, nimble, expected) in [(0, None, 8), (0, Some(2), 10), (1, Some(2), 10)] {
+            let identity = CardIdentity {
+                id: CardId::Mirage,
+                upgrade,
+                enchantment: nimble.map(|amount| crate::catalog::CardEnchantment {
+                    id: crate::ids::EnchantmentId::Nimble,
+                    amount,
+                }),
+            };
+            let mut builder = crate::catalog::CatalogBuilder::new();
+            let atom = builder.intern(identity).unwrap();
+            let catalog = builder.build();
+            assert_eq!(
+                crate::engine::play::static_body_enchantment_identity_is_exact(
+                    catalog.spec(atom).unwrap()
+                ),
+                nimble.is_some()
+            );
+            let mut state = HotState::at_defaults();
+            state.hp = 50;
+            state.energy = 3;
+            state.powers.set(PowerId::Dexterity, SlotWire::Int, 1);
+            for (hp, poison) in [(20, 3), (20, 4), (0, 5)] {
+                let mut monster = crate::hot::HotMonster::new(MonsterKind::Toadpole, 20);
+                monster.hp = hp;
+                monster.powers.set(PowerId::Poison, SlotWire::Int, poison);
+                state.monsters_mut().push(monster);
+            }
+            state.piles.get_mut(PileId::Hand).make_mut().push(HotCard {
+                uid: 7,
+                atom,
+                flags: 0,
+            });
+            let played = apply_action_into(
+                &state,
+                &catalog,
+                &Action::Play {
+                    uid: 7,
+                    target: None,
+                    selection: SelectionRef::NONE,
+                },
+                &mut Vec::new(),
+            )
+            .unwrap();
+            assert_eq!(played.block, expected, "L{upgrade} Nimble {nimble:?}");
+        }
+    }
+
+    /// #4077: an entry holding a Nimble Mirage admits; until now it refused
+    /// with `enchantment "NIMBLE"`, which stopped an autopiloted Silent run.
+    #[test]
+    fn an_entry_with_a_nimble_mirage_admits() {
+        let mut document: serde_json::Value = serde_json::from_str(include_str!(
+            "../../fixtures/canonical_state_v2_ironclad_toadpoles.json"
+        ))
+        .unwrap();
+        document["piles"]["draw"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id": "MIRAGE", "uid": 900, "upgrade": 0, "enchantment": ["NIMBLE", 2]
+            }));
+        let document: CanonicalStateV2 = serde_json::from_value(document).unwrap();
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let state = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        crate::engine::admission::admit(&document, &state, &catalog).unwrap();
+    }
 }

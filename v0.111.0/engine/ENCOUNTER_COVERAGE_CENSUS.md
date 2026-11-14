@@ -37,7 +37,7 @@ Shapes: {'procedural': 30, 'tabular': 58} · Rust: {'built': 88} · with corpus 
 | `ENCOUNTER.KAISER_CRAB_BOSS` | 21 | 13 | boss.py | `_kaiser_crab` L310-L318 | tabular | — | built |
 | `ENCOUNTER.SCROLLS_OF_BITING_WEAK` | 21 | 7 | normal.py | `_scrolls_of_biting` L1013-L1031 | procedural | branching, encounter_rng | built |
 | `ENCOUNTER.VANTOM_BOSS` | 17 | 10 | boss.py | `_vantom` L217-L218 | tabular | — | built |
-| `ENCOUNTER.KNIGHTS_ELITE` | 16 | 8 | elite.py | `_knights` L165-L180 | procedural | ctx:tier, raw_niche_draw | built |
+| `ENCOUNTER.KNIGHTS_ELITE` | 16 | 9 | elite.py | `_knights` L165-L180 | procedural | ctx:tier, raw_niche_draw | built |
 | `ENCOUNTER.SOUL_NEXUS` + | 15 | 6 | elite.py | `_soul_nexus` L144-L151 | procedural | helper:AscensionTier | built |
 | `ENCOUNTER.TURRET_OPERATOR_WEAK` | 14 | 9 | weak.py | `_turret_operator` L246-L255 | tabular | — | built |
 | `ENCOUNTER.WATERFALL_GIANT_BOSS` | 14 | 9 | boss.py | `_waterfall_giant` L240-L243 | tabular | — | built |
@@ -94,7 +94,7 @@ Shapes: {'procedural': 30, 'tabular': 58} · Rust: {'built': 88} · with corpus 
 | `ENCOUNTER.FOGMOG_NORMAL` | 2 | 2 | normal.py | `_fogmog` L1034-L1038 | tabular | — | built |
 | `ENCOUNTER.BATTLEWORN_DUMMY_EVENT_V2_ENCOUNTER` | 2 | 1 | event.py | `_battleworn_dummy_v2` L52-L53 | tabular | — | built |
 | `ENCOUNTER.MYSTERIOUS_KNIGHT_EVENT_ENCOUNTER` | 2 | 0 | event.py | `_mysterious_knight` L76-L95 | procedural | ctx:tier, raw_niche_draw | built |
-| `ENCOUNTER.DENSE_VEGETATION_EVENT_ENCOUNTER` | 1 | 1 | event.py | `_dense_vegetation` L60-L73 | tabular | — | built |
+| `ENCOUNTER.DENSE_VEGETATION_EVENT_ENCOUNTER` | 1 | 2 | event.py | `_dense_vegetation` L60-L73 | tabular | — | built |
 | `ENCOUNTER.FAKE_MERCHANT_EVENT_ENCOUNTER` | 1 | 0 | event.py | `_fake_merchant` L25-L39 | procedural | ctx:tier, raw_niche_draw | built |
 | `ENCOUNTER.BATTLEWORN_DUMMY_EVENT_V1_ENCOUNTER` | 0 | 0 | event.py | `_battleworn_dummy_v1` L48-L49 | tabular | — | built |
 | `ENCOUNTER.BATTLEWORN_DUMMY_EVENT_V3_ENCOUNTER` | 0 | 0 | event.py | `_battleworn_dummy_v3` L56-L57 | tabular | — | built |

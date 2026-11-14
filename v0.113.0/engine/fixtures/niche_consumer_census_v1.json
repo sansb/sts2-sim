@@ -1,0 +1,228 @@
+{
+  "combat_layout_events": [
+    {
+      "get_LayoutType": "0xd7673",
+      "id": "EVENT.PUNCH_OFF",
+      "type": "PunchOff"
+    },
+    {
+      "get_LayoutType": "0xdaa65",
+      "id": "EVENT.THE_ARCHITECT",
+      "type": "TheArchitect"
+    },
+    {
+      "get_LayoutType": "0xdba15",
+      "id": "EVENT.THE_LANTERN_KEY",
+      "type": "TheLanternKey"
+    }
+  ],
+  "dll_sha256": "d009478a54a9b7c2396924a89618c50f9dcbf1503ee3fdb1e8d4aeee3bd66f24",
+  "root": "RunRngSet::get_Niche",
+  "schema": "sts-sim-niche-consumer-census-v1",
+  "sites": [
+    {
+      "calls": "CombatState::CreateCreature",
+      "class": "layout_event",
+      "il": "IL_010e",
+      "key": null,
+      "method": "InitializeForEvent",
+      "rva": "0x71a8c",
+      "type": "EventCombatSynchronizer"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_0090",
+      "key": "AXEBOT",
+      "method": "MoveNext",
+      "rva": "0x389324",
+      "type": "StockPower/<AfterDeath>d__4"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_0092",
+      "key": "FABRICATOR",
+      "method": "MoveNext",
+      "rva": "0x39ec04",
+      "type": "Fabricator/<SpawnBot>d__25"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_00b5",
+      "key": "FOGMOG",
+      "method": "MoveNext",
+      "rva": "0x3a02f0",
+      "type": "Fogmog/<IllusionMove>d__15"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_00ed",
+      "key": "LIVING_FOG",
+      "method": "MoveNext",
+      "rva": "0x3a6388",
+      "type": "LivingFog/<BloatMove>d__26"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_00e7",
+      "key": "OVICOPTER",
+      "method": "MoveNext",
+      "rva": "0x3a94d0",
+      "type": "Ovicopter/<LayEggsMove>d__26"
+    },
+    {
+      "calls": "ToughEgg::Hatch",
+      "class": "midfight",
+      "il": "IL_015f",
+      "key": "OVICOPTER",
+      "method": "MoveNext",
+      "rva": "0x3b6bb0",
+      "type": "ToughEgg/<AfterAddedToRoom>d__33"
+    },
+    {
+      "calls": "ToughEgg::Hatch",
+      "class": "midfight",
+      "il": "IL_018f",
+      "key": "OVICOPTER",
+      "method": "MoveNext",
+      "rva": "0x3b6f7c",
+      "type": "ToughEgg/<HatchMove>d__35"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_008b",
+      "key": "PHROG_PARASITE",
+      "method": "MoveNext",
+      "rva": "0x37ef48",
+      "type": "InfestedPower/<AfterDeath>d__4"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_00b5",
+      "key": "THE_OBSCURA",
+      "method": "MoveNext",
+      "rva": "0x3b4f3c",
+      "type": "TheObscura/<IllusionMove>d__25"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight",
+      "il": "IL_0183",
+      "key": "TWO_TAILED_RAT",
+      "method": "MoveNext",
+      "rva": "0x3b84a0",
+      "type": "TwoTailedRat/<CallForBackup>d__41"
+    },
+    {
+      "calls": "ICombatState::CreateCreature",
+      "class": "midfight_recorded",
+      "il": "IL_0063",
+      "key": "GREMLIN_MERC",
+      "method": "MoveNext",
+      "rva": "0x38a200",
+      "type": "SurprisePower/<AfterDeath>d__4"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "midfight_recorded",
+      "il": "IL_0198",
+      "key": "GREMLIN_MERC",
+      "method": "MoveNext",
+      "rva": "0x38a200",
+      "type": "SurprisePower/<AfterDeath>d__4"
+    },
+    {
+      "calls": "ICombatState::CreateCreature",
+      "class": "player_side",
+      "il": "IL_0054",
+      "key": null,
+      "method": "MoveNext",
+      "rva": "0x449d44",
+      "type": "PlayerCmd/<AddPet>d__14`1"
+    },
+    {
+      "calls": "ICombatState::CreateCreature",
+      "class": "player_side",
+      "il": "IL_005e",
+      "key": null,
+      "method": "MoveNext",
+      "rva": "0x373c0c",
+      "type": "Wuppy/<SummonPet>d__30"
+    },
+    {
+      "calls": "CombatState::CreateCreature",
+      "class": "setup",
+      "il": "IL_00fc",
+      "key": null,
+      "method": "MoveNext",
+      "rva": "0x34e4f0",
+      "type": "CombatRoom/<StartCombat>d__46"
+    },
+    {
+      "calls": "CreatureCmd::Add",
+      "class": "test_only",
+      "il": "IL_009f",
+      "key": null,
+      "method": "MoveNext",
+      "rva": "0x3bb230",
+      "type": "MockAttackAndSummonMinionMonster/<AttackAndSummonMinionMove>d__9"
+    }
+  ],
+  "spawning_power_appliers": {
+    "InfestedPower": [
+      {
+        "il": "IL_0098",
+        "method": "MoveNext",
+        "rva": "0x3aaac4",
+        "type": "PhrogParasite/<AfterAddedToRoom>d__10"
+      },
+      {
+        "il": "IL_00c5",
+        "method": "MoveNext",
+        "rva": "0x3aaac4",
+        "type": "PhrogParasite/<AfterAddedToRoom>d__10"
+      }
+    ],
+    "StockPower": [
+      {
+        "il": "IL_003f",
+        "method": "MoveNext",
+        "rva": "0x397070",
+        "type": "Axebot/<AfterAddedToRoom>d__34"
+      },
+      {
+        "il": "IL_006c",
+        "method": "MoveNext",
+        "rva": "0x397070",
+        "type": "Axebot/<AfterAddedToRoom>d__34"
+      }
+    ],
+    "SurprisePower": [
+      {
+        "il": "IL_009f",
+        "method": "MoveNext",
+        "rva": "0x3a1ca0",
+        "type": "GremlinMerc/<AfterAddedToRoom>d__24"
+      },
+      {
+        "il": "IL_00cc",
+        "method": "MoveNext",
+        "rva": "0x3a1ca0",
+        "type": "GremlinMerc/<AfterAddedToRoom>d__24"
+      }
+    ]
+  },
+  "wrappers": [
+    "CombatState::CreateCreature (0x1509a0)",
+    "CreatureCmd::Add (0x14b644)",
+    "CreatureCmd::Add (0x14b690)",
+    "RunRngSet::get_Niche (0x51efc)",
+    "ToughEgg::Hatch (0xce358)"
+  ]
+}

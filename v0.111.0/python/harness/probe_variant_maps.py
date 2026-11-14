@@ -47,6 +47,28 @@ SAM = find("StandardActMap")
 SpoilsAM = find("SpoilsActMap")
 cft = [m for m in RunState_t.GetMethods(ALL)
        if str(m.Name) == "CreateForTest"][0]
+
+
+def ascension_manager(ascension):
+    """AscensionManager(level), or (gameMode, level) since v0.113.0."""
+    ctor = [c for c in find("AscensionManager").GetConstructors(ALL)
+            if not c.IsStatic
+            and str(c.GetParameters()[-1].ParameterType.Name) == "Int32"][0]
+    given = {"gameMode": Enum.Parse(find("GameMode"), "Standard"),
+             "level": Int32(int(ascension))}
+    return ctor.Invoke(Array[Object](
+        [given.get(str(p.Name), Int32(int(ascension)))
+         for p in ctor.GetParameters()]))
+
+
+def create_for_test(players, acts, modifiers, game_mode, ascension, seed):
+    """RunState.CreateForTest, by parameter name: v0.113.0 inserted an
+    `isCustomGame` Boolean before `ascensionLevel`."""
+    given = {"players": players, "acts": acts, "modifiers": modifiers,
+             "gameMode": game_mode, "isCustomGame": Boolean(False),
+             "ascensionLevel": Int32(int(ascension)), "seed": seed}
+    return cft.Invoke(None, Array[Object](
+        [given[str(p.Name)] for p in cft.GetParameters()]))
 create_for = [m for m in SAM.GetMethods(ALL)
               if str(m.Name) == "CreateFor"][0]
 spoils_ctor = [c for c in SpoilsAM.GetConstructors(ALL) if not c.IsStatic][0]
@@ -91,19 +113,14 @@ for seed, act_set, ascension in SEEDS:
     act_models = generic_list(
         find("ActModel"),
         [call_static(ModelDb, "Get", find(a)) for a in acts])
-    run = cft.Invoke(None, Array[Object]([
+    run = create_for_test(
         generic_list(Player_t, [player]), act_models,
         generic_list(find("ModifierModel")),
-        Enum.Parse(find("GameMode"), "Standard"),
-        Int32(int(ascension)), seed]))
+        Enum.Parse(find("GameMode"), "Standard"), ascension, seed)
     rmi = call_static(RM, "get_Instance")
     _method(RM, "set_State").Invoke(rmi, Array[Object]([run]))
-    am_ctor = [c for c in find("AscensionManager").GetConstructors(ALL)
-               if not c.IsStatic
-               and str(c.GetParameters()[0].ParameterType.Name) == "Int32"][0]
     _method(RM, "set_AscensionManager").Invoke(
-        rmi, Array[Object]([am_ctor.Invoke(
-            Array[Object]([Int32(int(ascension))]))]))
+        rmi, Array[Object]([ascension_manager(ascension)]))
 
     # -- spoils: act index 1 only
     _method(RunState_t, "set_CurrentActIndex").Invoke(

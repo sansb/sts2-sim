@@ -1,0 +1,14 @@
+{
+ "schema": "sts-eval-provenance-v1",
+ "build": "v0.111.0",
+ "seed": "ZKTF40DQPN9W",
+ "node": 44,
+ "encounter": "ENCOUNTER.KNIGHTS_ELITE",
+ "node_type": "elite",
+ "character": "IRONCLAD",
+ "ascension": 10,
+ "capture_sha256": "e7020e235e29c74f04c8ac9a7b44a3b2303a3dfab3bbbcbec7a0367b679a3231",
+ "save_sha256": "a0f0a32cc95a2e8cd681f4f474b65f636c15cba5f2a366981543f4483148b15f",
+ "entry_digest": "64990234c8bbe6ce444feedb83b524c93649b807e3543fe57c1fe53a36852425",
+ "checksummed": true
+}

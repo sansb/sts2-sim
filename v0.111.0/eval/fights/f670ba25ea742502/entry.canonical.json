@@ -148,6 +148,7 @@
   ]
  },
  "player": {
+  "after_energy_reset_order": [],
   "bread": true,
   "cards_drawn_combat": 5,
   "cracked_core": true,
@@ -156,6 +157,24 @@
   "focus": 1,
   "fully_unlocked_potion_pool": true,
   "gold": 48,
+  "goopy_deck_links": [
+   [
+    2,
+    2
+   ],
+   [
+    7,
+    4
+   ],
+   [
+    8,
+    3
+   ],
+   [
+    12,
+    5
+   ]
+  ],
   "hp": 54,
   "inky_attack_damage": 0,
   "max_hp": 75,
@@ -253,8 +272,7 @@
   "template_relics": [
    "RELIC.DATA_DISK",
    "RELIC.SPARKLING_ROUGE"
-  ],
-  "after_energy_reset_order": []
+  ]
  },
  "rng": {
   "ai": {

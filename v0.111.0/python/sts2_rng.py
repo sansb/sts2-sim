@@ -112,6 +112,7 @@ GAME_BUILD_V0_109 = "v0.109.0"
 GAME_BUILD_V0_109_1 = "v0.109.1"
 GAME_BUILD_V0_110_1 = "v0.110.1"
 GAME_BUILD_V0_111_0 = "v0.111.0"
+GAME_BUILD_V0_113_0 = "v0.113.0"
 
 _BUILD_RE = re.compile(r"^v(\d+)\.(\d+)(?:\.(\d+))?$")
 
@@ -135,7 +136,21 @@ _VERIFIED_SEEDING = {
     GAME_BUILD_V0_110_1: "v109",
     # #1214: fresh engine probe, 267 scalar + 42 Encounter observations.
     GAME_BUILD_V0_111_0: "v109",
+    # #4181: RunRngSet::.ctor and Rng::.ctor are identical to v0.111.0 after
+    # normalization (#4183), and the first v0.113.0 capture (seed
+    # FVU6WX3WT7KS) reproduces all 12 run-stream and 4 player-stream xoshiro
+    # states from its seed and counters. The shuffle is what changed; see
+    # `_CHILD_RNG_SHUFFLE` below.
+    GAME_BUILD_V0_113_0: "v109",
 }
+
+# Builds whose `ListExtensions.UnstableShuffle` shuffles on a CHILD Rng.
+# v0.113.0 RVA 0x1287f0: IL_000c-0012 `rng.NextUnsignedLong()` (one parent
+# draw, Rng::NextUnsignedLong RVA 0x632bd bumps _counter) -> `new Rng(ulong)`,
+# then the same top-down Fisher-Yates as before on the child (IL_001f-005f:
+# n = Count; while n > 1: n--, k = child.NextInt(n + 1), swap [k] and [n]).
+# v0.111.0 (RVA 0x1131e4) ran that loop on the caller's Rng directly.
+_CHILD_RNG_SHUFFLE = frozenset({GAME_BUILD_V0_113_0})
 
 
 def seeding_scheme(build: str) -> str:
@@ -297,6 +312,21 @@ PLAYER_RNG_STREAMS = [
     "Shops",            # 1
     "Transformations",  # 2
 ]
+
+# v0.113.0 added PlayerRngType.NonCombatGeneration (3), seeded from its
+# snake-cased name like the others (PlayerRngSet::CreateRng RVA 0x62f48), so
+# the three existing streams' seeds do not move.
+PLAYER_RNG_STREAMS_V0_113 = PLAYER_RNG_STREAMS + [
+    "NonCombatGeneration",  # 3
+]
+
+
+def player_rng_streams(build: str) -> list[str]:
+    """The player streams an exact build defines."""
+    seeding_scheme(build)
+    if build == GAME_BUILD_V0_113_0:
+        return PLAYER_RNG_STREAMS_V0_113
+    return PLAYER_RNG_STREAMS
 
 
 # ---------------------------------------------------------------------------
@@ -495,9 +525,25 @@ class Rng:
         f = self._random.next_double() * (hi - lo) + lo
         return struct.unpack("f", struct.pack("f", f))[0]
 
+    def next_unsigned_long(self) -> int:
+        """Rng::NextUnsignedLong (v0.113.0 RVA 0x632bd): one counter tick,
+        one MegaRandom.NextULong."""
+        self.counter += 1
+        return self._random.next_ulong()
+
     def shuffle(self, items: list) -> None:
-        """Fisher-Yates from the top: for i = n-1 .. 1, swap i with
-        next_int(i+1). Consumes n-1 draws/counter ticks for n items."""
+        """ListExtensions.UnstableShuffle.
+
+        Fisher-Yates from the top: for i = n-1 .. 1, swap i with
+        next_int(i+1). Up to v0.111.0 that consumes n-1 draws of this Rng.
+        On v0.113.0 it consumes ONE draw of this Rng, which seeds a child
+        Rng that the loop runs on (`_CHILD_RNG_SHUFFLE`)."""
+        if self.build in _CHILD_RNG_SHUFFLE:
+            child = Rng(self.next_unsigned_long(), build=self.build)
+            for i in range(len(items) - 1, 0, -1):
+                j = child.next_int(i + 1)
+                items[j], items[i] = items[i], items[j]
+            return
         for i in range(len(items) - 1, 0, -1):
             j = self.next_int(i + 1)
             items[j], items[i] = items[i], items[j]
@@ -567,7 +613,7 @@ class PlayerRngSet:
             self.seed = (deterministic_hash_code_v109(seed_string)
                          + slot_index) & MASK64
         self.rngs: dict[str, Rng] = {}
-        for name in PLAYER_RNG_STREAMS:
+        for name in player_rng_streams(build):
             counter = (counters or {}).get(name, 0)
             self.rngs[name] = Rng.from_stream(self.seed, snake_case(name),
                                               counter, build=build)

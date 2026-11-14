@@ -356,6 +356,18 @@ def scenarios():
         out[name + "_plain"] = _spec(
             relics, ["JUGGERNAUT", D], [D, S] + rest2,
             [["JUGGERNAUT"]], energy=20)
+    # Lost Wisp's AoE beside Game Piece's draw. The Strike Hellraiser plays
+    # out of the draw rolls a target; recorded before Lost Wisp it can pick
+    # the weak Toadpole, which the AoE kills first otherwise. Without the
+    # nested play the two orders end in one state.
+    for name, relics in (("wisp_piece_first", ["GAME_PIECE", "LOST_WISP"]),
+                         ("wisp_wisp_first", ["LOST_WISP", "GAME_PIECE"])):
+        out[name] = _spec(
+            relics, ["INFLAME", D], [S, S] + rest2, [["INFLAME"]],
+            setup=hell + [["hp", 1, 7]], energy=20, seed="WISP4130A")
+        out[name + "_plain"] = _spec(
+            relics, ["INFLAME", D], [D, S] + rest2, [["INFLAME"]],
+            setup=[["hp", 1, 7]], energy=20, seed="WISP4130A")
     # ---- the loop against finite enemies, from the independent review of #3921 ----
     # Fresh seed, Hellraiser applied as a power, both Toadpoles at 150 HP
     # unless a kill is the point. Each relic counts every AutoPlay of the

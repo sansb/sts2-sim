@@ -28,6 +28,7 @@ use crate::{
     engine::{self, Action, BattlewornObjective, LegalActionBuffer},
     exact_solve_v1::ExactSolveActionV1,
     hot::HotState,
+    ids::CardId,
     solo_v1::admit_exact_solve,
 };
 use serde_json::{Value, json};
@@ -76,8 +77,15 @@ pub(crate) fn won(s: &HotState) -> bool {
 pub(crate) fn enemy_hp(s: &HotState) -> i32 {
     s.monsters.iter().map(|m| m.hp.max(0)).sum()
 }
+/// The most actions one line may take: 256 for every 20 turns of horizon, so
+/// the default 20-turn horizon keeps its 256 and a 100-turn one gets 1,280.
+/// A flat 256 cut long fights short of their horizon: a deck playing 5 cards
+/// a turn reached it by turn 50 whatever the turn limit (#4023).
+pub(crate) fn max_actions(horizon: i16) -> usize {
+    256 * usize::from(horizon.max(1).unsigned_abs()).div_ceil(20)
+}
 pub(crate) fn stopped(s: &HotState, depth: usize, horizon: i16) -> bool {
-    s.history.over || s.hp <= 0 || s.turn > horizon || depth >= 256
+    s.history.over || s.hp <= 0 || s.turn > horizon || depth >= max_actions(horizon)
 }
 /// Playout reward. A win is in `(0.5, 1]` by HP fraction and every other
 /// leaf in `[-1, -0.5]`. A Battleworn Dummy timeout (#3369) is a win that
@@ -93,15 +101,310 @@ pub(crate) fn reward(s: &HotState, initial_enemy_hp: i32, battleworn: Battleworn
         -0.5 - 0.5 * (f64::from(enemy_hp(s)) / f64::from(initial_enemy_hp.max(1))).clamp(0., 1.)
     }
 }
+/// [`reward`] under a run objective: a win's HP fraction is its
+/// [`Scorer::value`] over the baseline's max HP, not the state's own, so
+/// losing max HP is never a bonus. The fraction may reach 1.5, so a line that
+/// ends at full HP and also gains is still told apart; below zero it clamps,
+/// keeping every win above every Battleworn timeout and every loss.
+fn objective_reward(
+    s: &HotState,
+    initial_enemy_hp: i32,
+    battleworn: BattlewornObjective,
+    scorer: &Scorer,
+    catalog: &Catalog,
+) -> f64 {
+    let fraction =
+        || (scorer.value(s, catalog) / scorer.baseline.max_hp.max(1) as f64).clamp(0., 1.5);
+    if battleworn.timed_out(s) {
+        0.25 * fraction()
+    } else if won(s) {
+        0.5 + 0.5 * fraction()
+    } else {
+        reward(s, initial_enemy_hp, battleworn)
+    }
+}
+
+/// A leaf's place in [`ranking`]'s order.
+type Rank = (bool, bool, i64, i32, i16);
+
 /// Retained-line order: wins first, then (#3369) a kill over a Battleworn
 /// timeout at any HP, then HP and fewer turns; other leaves by enemy HP
 /// removed. The reward flag is true for every win outside a Battleworn fight,
-/// so those order exactly as before.
-fn ranking(s: &HotState, battleworn: BattlewornObjective) -> (bool, bool, i32, i32, i16) {
+/// so those order exactly as before. The HP term is in thousandths of an HP:
+/// with no objective it is exactly `1000 * hp`, the order it always was; with
+/// one it is the win's [`Scorer::value`]. A loss ends the run, so a losing
+/// leaf orders by enemy HP and HP alone either way.
+fn ranking(
+    s: &HotState,
+    battleworn: BattlewornObjective,
+    scorer: Option<(&Scorer, &Catalog)>,
+) -> Rank {
     if won(s) {
-        (true, !battleworn.timed_out(s), s.hp, 0, -s.turn)
+        let score = match scorer {
+            None => 1000 * i64::from(s.hp),
+            Some((scorer, catalog)) => (1000. * scorer.value(s, catalog)).round() as i64,
+        };
+        (true, !battleworn.timed_out(s), score, 0, -s.turn)
     } else {
-        (false, false, -enemy_hp(s), s.hp, -s.turn)
+        (false, false, -i64::from(enemy_hp(s)), s.hp, -s.turn)
+    }
+}
+
+/// What a fight changes beyond itself, in HP-equivalents (#4077, CuckChair).
+///
+/// With no objective the search maximizes end-of-fight current HP, so
+/// anything that outlasts the fight is free: Brightest Flame's max-HP loss
+/// costs nothing below max HP, and Feed's max-HP gain, Hand of Greed's gold
+/// and Genetic Algorithm's growing Block are worth nothing. An objective
+/// prices each permanent quantity by a weight per unit, and a won line is
+/// worth its end HP plus each weighted change against [`Permanents`] taken at
+/// the baseline (the search's entry unless the request names one).
+///
+/// The quantities, and the v0.111.0 writers of each that a fight reaches
+/// (DLL sha256 `9cb4f1ad8c9f284aa8fec3122ffd6d780bbf543d875c817abdd12ff63fbf12b4`):
+///
+/// * `max_hp`, the player's [`HotState::max_hp`]. Feed's kill reward
+///   (`Feed/<OnPlay>d__9::MoveNext` RVA `0x39d834`, awaiting
+///   `CreatureCmd/<GainMaxHp>d__22::MoveNext` RVA `0x3eb2f0`;
+///   [`crate::steps::shared`]'s `fatal_attack_reward_exact`), Brightest
+///   Flame's loss (`BrightestFlame/<OnPlay>d__5::MoveNext` RVA `0x38f4b8`,
+///   `CreatureCmd::LoseMaxHp(..., isFromCard=true)`; `brightest_flame_exact`),
+///   Fruit Juice (`FruitJuice/<OnUse>d__10::MoveNext` RVA `0x34e130`) and
+///   Paper Cuts. The engine's own field already carries each, so the
+///   objective reads the field, not a list of cards.
+/// * `gold`, [`HotState::gold`]: Hand of Greed's kill reward
+///   (`HandOfGreed/<OnPlay>d__10::MoveNext` RVA `0x3a35f4`, awaiting
+///   `PlayerCmd/<GainGold>d__9::MoveNext` RVA `0x3ee9f0`), and whatever else
+///   a fight moves gold by (Seal of Gold, a curse, a thief).
+/// * `quest.genetic_algorithm`, the summed Block growth of every Genetic
+///   Algorithm linked to a run-deck card: `GeneticAlgorithm/<OnPlay>d__16`
+///   RVA `0x3a1118` adds Increase (3, or 4 upgraded) to the combat object at
+///   IL `0x00ab..0x00ad` and to its `DeckVersion` at `0x00b2..0x00c4`
+///   (`genetic_algorithm_growth_exact`).
+/// * `quest.the_scythe`, the summed damage growth of every The Scythe linked
+///   to a run-deck card: `TheScythe/<OnPlay>d__15::MoveNext` RVA `0x3c2ed0`
+///   `BuffFromPlay`s the same Increase (5, or 7 upgraded) onto the live copy
+///   (IL_00eb) and its `DeckVersion` (IL_00f0-IL_0102) (`the_scythe_exact`).
+/// * `quest.goopy`, the summed Goopy `Amount` of every card linked to a
+///   run-deck card (Pael's Claw enchants Defends with it). Each play of a
+///   Goopy card grows its run-deck Block by one: `Goopy::AfterCardPlayed`
+///   RVA `0xd6030` adds 1 to the played copy's `Amount` (IL_0020-IL_002b) and,
+///   when `Card.DeckVersion != null`, to `DeckVersion.Enchantment.Amount`
+///   (IL_0030-IL_0057), and `EnchantBlockAdditive` RVA `0xd6092` is `Amount -
+///   1`. Only a copy `Player::PopulateCombatState` RVA `0x117a90` linked
+///   (IL_0036) counts; `CardModel::AfterCloned` RVA `0x7d31c` nulls a clone's
+///   link (IL_0039-IL_003b), so a mid-fight copy's growth is worth nothing
+///   ([`crate::hot::CardStates::goopy_deck_links`]).
+///
+/// * `stolen_cards`, the run-deck cards a Thieving Hopper holds: each
+///   `Stolen` loot event with no `Returned` after it in the Hopper's
+///   [`crate::hot::HopperDeckState::history`]. Swipe's Steal (wrapper/body
+///   `0xa8fa8`/`0x347bbc`, under Thievery `0x371428`) removes the card from
+///   the run deck; the Hopper's death gives it back
+///   (`SwipePower.BeforeDeath`, [`crate::engine::damage`]), and its Escape
+///   (`0x370e30`) leaves with it. Not the HP the fight costs, so with no
+///   objective an escape at higher HP outranks a kill (#4077). The weight is
+///   a cost: the value falls by it per card held.
+///
+/// * `lizard_tail_used`, 1 once Lizard Tail has revived the player. Its
+///   revive (`LizardTail::ShouldDieLate` RVA `0x9650c`, walked by
+///   `Hook::ShouldDie` RVA `0x1063f8` IL_0048-IL_0060) heals to half of max
+///   HP once a run, so with no weight a line that dies and revives at half
+///   max HP outranks every line that survives below it (#4077). The weight
+///   is a cost: the value falls by it when the line spends the tail.
+///
+/// The quest set is closed by the IL: `scan_calls.py RemoveFromDeck
+/// set_DeckVersion get_DeckVersion` over the v0.111.0 DLL finds Genetic
+/// Algorithm, The Scythe, the Goopy enchantment, Guilty and the Thieving
+/// Hopper as the only combat-time writers of the run deck
+/// ([`crate::entry::post_fight`]'s `refuse_deck_writers`). Guilty's removal
+/// is not the player's choice. No v0.111.0 card upgrades a run-deck card or
+/// changes its stats in combat beyond these.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Objective {
+    /// HP per point of max HP.
+    #[serde(default)]
+    pub max_hp: f64,
+    /// HP per gold.
+    #[serde(default)]
+    pub gold: f64,
+    #[serde(default)]
+    pub quest: QuestWeights,
+    /// HP each card a Thieving Hopper leaves the fight holding costs.
+    #[serde(default)]
+    pub stolen_card: f64,
+    /// HP spending Lizard Tail's revive costs.
+    #[serde(default)]
+    pub lizard_tail: f64,
+    /// The permanent quantities the changes are measured from. A caller
+    /// planning one fight turn by turn passes the fight's entry here, so a
+    /// later turn's values compare with an earlier turn's; absent, it is the
+    /// search's own entry.
+    #[serde(default)]
+    pub baseline: Option<Permanents>,
+}
+
+/// HP per point of each quest card's run-deck growth.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuestWeights {
+    /// HP per point of Genetic Algorithm Block growth.
+    #[serde(default)]
+    pub genetic_algorithm: f64,
+    /// HP per point of The Scythe damage growth.
+    #[serde(default)]
+    pub the_scythe: f64,
+    /// HP per point of Goopy Block growth.
+    #[serde(default)]
+    pub goopy: f64,
+}
+
+/// The permanent quantities [`Objective`] prices, read from one state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Permanents {
+    pub max_hp: i64,
+    pub gold: i64,
+    #[serde(default)]
+    pub quest: QuestCounters,
+    #[serde(default)]
+    pub stolen_cards: i64,
+    /// 1 once Lizard Tail has revived the player, else 0.
+    #[serde(default)]
+    pub lizard_tail_used: i64,
+}
+
+/// Summed run-deck growth of each quest card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuestCounters {
+    #[serde(default)]
+    pub genetic_algorithm: i64,
+    #[serde(default)]
+    pub the_scythe: i64,
+    #[serde(default)]
+    pub goopy: i64,
+}
+
+impl Permanents {
+    /// Read from a state. A quest total whose projection is ambiguous (two
+    /// copies claiming one deck row with different growth, which admission
+    /// never produces) reads as zero.
+    pub(crate) fn of(state: &HotState, catalog: &Catalog) -> Self {
+        let total =
+            |card| crate::boundary::deck_growth_total(state, Some(catalog), card).unwrap_or(0);
+        Self {
+            max_hp: i64::from(state.max_hp),
+            gold: i64::from(state.gold),
+            quest: QuestCounters {
+                genetic_algorithm: total(CardId::GeneticAlgorithm),
+                the_scythe: total(CardId::TheScythe),
+                goopy: crate::boundary::goopy_deck_amount_total(state, catalog).unwrap_or(0),
+            },
+            stolen_cards: stolen_rows(state).count() as i64,
+            lizard_tail_used: i64::from(state.fanouts.lizard_tail_used()),
+        }
+    }
+}
+
+/// The run-deck rows a Thieving Hopper holds: each `Stolen` with no
+/// `Returned` of the same row after it.
+fn stolen_rows(state: &HotState) -> impl Iterator<Item = &crate::hot::HopperDeckRow> {
+    let history = state
+        .card_states
+        .hopper()
+        .map_or(&[][..], |deck| deck.history.as_slice());
+    history.iter().enumerate().filter_map(|(i, event)| {
+        (event.kind == crate::hot::HopperLootKind::Stolen
+            && !history[i + 1..].iter().any(|later| {
+                later.kind == crate::hot::HopperLootKind::Returned && later.row == event.row
+            }))
+        .then_some(&event.row)
+    })
+}
+
+impl Objective {
+    fn validate(&self) -> Result<(), String> {
+        let weights = [
+            self.max_hp,
+            self.gold,
+            self.quest.genetic_algorithm,
+            self.quest.the_scythe,
+            self.quest.goopy,
+            self.stolen_card,
+            self.lizard_tail,
+        ];
+        if weights.iter().any(|w| !w.is_finite()) {
+            return Err("objective weights must be finite".into());
+        }
+        if self.baseline.is_some_and(|b| b.max_hp <= 0) {
+            return Err("objective baseline max_hp must be positive".into());
+        }
+        Ok(())
+    }
+}
+
+/// An [`Objective`] with its baseline resolved.
+#[derive(Clone, Copy, Debug)]
+struct Scorer {
+    objective: Objective,
+    baseline: Permanents,
+}
+
+impl Scorer {
+    /// End HP plus each weighted permanent change from the baseline. A quest
+    /// total is read only when its weight is nonzero.
+    fn value(&self, s: &HotState, catalog: &Catalog) -> f64 {
+        let o = &self.objective;
+        let b = &self.baseline;
+        let quest = |weight: f64, card, base: i64| {
+            if weight == 0. {
+                0.
+            } else {
+                let now =
+                    crate::boundary::deck_growth_total(s, Some(catalog), card).unwrap_or(base);
+                weight * (now - base) as f64
+            }
+        };
+        f64::from(s.hp)
+            + o.max_hp * (i64::from(s.max_hp) - b.max_hp) as f64
+            + o.gold * (i64::from(s.gold) - b.gold) as f64
+            + quest(
+                o.quest.genetic_algorithm,
+                CardId::GeneticAlgorithm,
+                b.quest.genetic_algorithm,
+            )
+            + quest(o.quest.the_scythe, CardId::TheScythe, b.quest.the_scythe)
+            + if o.quest.goopy == 0. {
+                0.
+            } else {
+                let now =
+                    crate::boundary::goopy_deck_amount_total(s, catalog).unwrap_or(b.quest.goopy);
+                o.quest.goopy * (now - b.quest.goopy) as f64
+            }
+            - o.stolen_card * (stolen_rows(s).count() as i64 - b.stolen_cards) as f64
+            - o.lizard_tail * (i64::from(s.fanouts.lizard_tail_used()) - b.lizard_tail_used) as f64
+    }
+
+    /// The value, the permanents, and the cards a Hopper holds by name
+    /// (`"DASH+"`), so a caller can say what a line gives up.
+    fn report(&self, s: &HotState, catalog: &Catalog) -> Value {
+        let stolen: Vec<String> = stolen_rows(s)
+            .map(|row| match catalog.spec(row.card.atom) {
+                Some(spec) => format!(
+                    "{}{}",
+                    spec.identity.id.as_str(),
+                    "+".repeat(usize::from(spec.identity.upgrade))
+                ),
+                None => "?".to_owned(),
+            })
+            .collect();
+        json!({
+            "value": self.value(s, catalog),
+            "permanents": Permanents::of(s, catalog),
+            "stolen": stolen,
+        })
     }
 }
 /// The player's potion holdback. The default admits every drink.
@@ -345,6 +648,27 @@ pub struct SearchParams {
     pub end_weight: f64,
     pub max_playouts: u64,
     pub horizon: i16,
+    /// Stop early once [`cancel_searches`] moves the epoch past this one
+    /// (#4077: the autopilot's map pre-search yields the moment a room is
+    /// entered). `None` runs the whole budget.
+    pub cancel_epoch: Option<u64>,
+}
+
+/// The search cancel epoch: a search started with `cancel_epoch: Some(e)`
+/// stops at its next playout once this is no longer `e`.
+static SEARCH_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The current cancel epoch, for a search that should stop at the next
+/// [`cancel_searches`].
+#[must_use]
+pub fn search_epoch() -> u64 {
+    SEARCH_EPOCH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Stop every running search that was started with the current epoch, and
+/// return the new one. A search started without an epoch is untouched.
+pub fn cancel_searches() -> u64 {
+    SEARCH_EPOCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
 }
 
 impl SearchParams {
@@ -359,6 +683,7 @@ impl SearchParams {
             end_weight: 0.05,
             max_playouts: u64::MAX,
             horizon: 20,
+            cancel_epoch: None,
         }
     }
 
@@ -412,7 +737,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let document: CanonicalStateV2 =
         serde_json::from_str(&fs::read_to_string(&args[1]).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    println!("{}", search_with(&document, &params, potion_limit, true)?);
+    println!(
+        "{}",
+        search_with(&document, &params, potion_limit, None, true)?
+    );
     Ok(())
 }
 
@@ -423,7 +751,7 @@ pub fn search_document(
     document: &CanonicalStateV2,
     params: &SearchParams,
 ) -> Result<Value, String> {
-    search_with(document, params, PotionLimit::default(), false)
+    search_with(document, params, PotionLimit::default(), None, false)
 }
 
 /// [`search_document`] under a potion holdback, as `--max-potions` and
@@ -435,6 +763,21 @@ pub fn search_document_holding(
     params: &SearchParams,
     max_drinks: Option<u32>,
     hold_slots: &[u8],
+) -> Result<Value, String> {
+    search_document_scored(document, params, max_drinks, hold_slots, None)
+}
+
+/// [`search_document_holding`] that, given an [`Objective`], ranks wins by
+/// their [`Scorer::value`] instead of end HP alone, in both the retained line
+/// and the playout reward. The report then names the objective, with its
+/// resolved baseline, and the best line's value and permanent quantities.
+/// With `None` it is exactly [`search_document_holding`].
+pub fn search_document_scored(
+    document: &CanonicalStateV2,
+    params: &SearchParams,
+    max_drinks: Option<u32>,
+    hold_slots: &[u8],
+    objective: Option<&Objective>,
 ) -> Result<Value, String> {
     let mut limit = PotionLimit {
         max_drinks,
@@ -449,7 +792,7 @@ pub fn search_document_holding(
         }
         limit.held_slots |= 1u64 << slot;
     }
-    search_with(document, params, limit, false)
+    search_with(document, params, limit, objective, false)
 }
 
 /// `trace` writes each improvement to stderr as it is found, as the command
@@ -458,9 +801,13 @@ fn search_with(
     document: &CanonicalStateV2,
     params: &SearchParams,
     potion_limit: PotionLimit,
+    objective: Option<&Objective>,
     trace: bool,
 ) -> Result<Value, String> {
     params.validate()?;
+    if let Some(objective) = objective {
+        objective.validate()?;
+    }
     let SearchParams {
         mode,
         seed,
@@ -469,6 +816,7 @@ fn search_with(
         end_weight,
         max_playouts,
         horizon,
+        cancel_epoch,
     } = params.clone();
     admit_exact_solve(document).map_err(|e| format!("{e:?}"))?;
     check_held_slots(&potion_limit, document.player.get("potion_slots"))?;
@@ -476,6 +824,12 @@ fn search_with(
     let root = HotBoundary::from_canonical(document, &catalog).map_err(|e| format!("{e:?}"))?;
     engine::admit(document, &root, &catalog).map_err(|e| format!("{e:?}"))?;
     let battleworn = BattlewornObjective::of_root(&root);
+    let scorer = objective.map(|objective| Scorer {
+        objective: *objective,
+        baseline: objective
+            .baseline
+            .unwrap_or_else(|| Permanents::of(&root, &catalog)),
+    });
     let mut search = Search {
         catalog,
         events: vec![],
@@ -491,10 +845,15 @@ fn search_with(
     let mut cached_states = 0usize;
     let (mut playouts, mut wins, mut deaths, mut cutoffs, mut refused_playouts) =
         (0u64, 0u64, 0u64, 0u64, 0u64);
-    let mut best: Option<(HotState, Vec<Action>)> = None;
+    let mut best: Option<(HotState, Vec<Action>, Rank)> = None;
     let mut improvements = vec![];
     let started = Instant::now();
+    let mut cancelled = false;
     while started.elapsed().as_secs_f64() < seconds && playouts < max_playouts {
+        if cancel_epoch.is_some_and(|epoch| epoch != search_epoch()) {
+            cancelled = true;
+            break;
+        }
         let mut state = root.clone();
         let mut line = vec![];
         let mut path = vec![0];
@@ -618,7 +977,12 @@ fn search_with(
         } else {
             cutoffs += 1;
         }
-        let value = reward(&state, enemy_hp(&root), battleworn);
+        let value = match &scorer {
+            None => reward(&state, enemy_hp(&root), battleworn),
+            Some(scorer) => {
+                objective_reward(&state, enemy_hp(&root), battleworn, scorer, &search.catalog)
+            }
+        };
         if mode == "uct" {
             for n in path {
                 tree[n].visits += 1;
@@ -626,19 +990,24 @@ fn search_with(
             }
         }
         // Never retain a horizon leaf as an achieved loss/win.
-        if (state.history.over || state.hp <= 0)
-            && best
-                .as_ref()
-                .is_none_or(|(s, _)| ranking(&state, battleworn) > ranking(s, battleworn))
+        let rank = (state.history.over || state.hp <= 0).then(|| {
+            ranking(
+                &state,
+                battleworn,
+                scorer.as_ref().map(|scorer| (scorer, &search.catalog)),
+            )
+        });
+        if let Some(rank) = rank
+            && best.as_ref().is_none_or(|(_, _, held)| rank > *held)
         {
             improvements.push(json!({"seconds":started.elapsed().as_secs_f64(), "playout":playouts, "won":won(&state), "battleworn_timeout":battleworn.timed_out(&state), "hp":state.hp, "enemy_hp":enemy_hp(&state), "turn":state.turn}));
             if trace {
                 eprintln!("{}", improvements.last().unwrap());
             }
-            best = Some((state, line));
+            best = Some((state, line, rank));
         }
     }
-    let achieved = if let Some((best_state, actions)) = best {
+    let achieved = if let Some((best_state, actions, _)) = best {
         // Independently replay the retained trajectory from the entry, and
         // re-check the holdback on the line that is reported.
         let mut replay = root.clone();
@@ -653,22 +1022,35 @@ fn search_with(
         }
         let projected = HotBoundary::try_to_canonical(&replay, &search.catalog)
             .map_err(|e| format!("{e:?}"))?;
-        Some(
-            json!({"won":won(&replay), "battleworn_timeout":battleworn.timed_out(&replay), "combat_hp":replay.hp, "enemy_hp":enemy_hp(&replay), "turn":replay.turn, "actions":wire(&actions), "final_digest":projected.differential_digest()}),
-        )
+        let mut achieved = json!({"won":won(&replay), "battleworn_timeout":battleworn.timed_out(&replay), "combat_hp":replay.hp, "enemy_hp":enemy_hp(&replay), "turn":replay.turn, "actions":wire(&actions), "final_digest":projected.differential_digest()});
+        if let Some(scorer) = &scorer {
+            achieved["objective"] = scorer.report(&replay, &search.catalog);
+        }
+        Some(achieved)
     } else {
         None
     };
     let mut report = json!({"status":"incomplete", "mode":mode, "seed":seed, "budget_seconds":seconds,
         "elapsed_seconds":started.elapsed().as_secs_f64(), "exploration":c, "end_weight":end_weight,
-        "max_turns":horizon, "max_actions":256, "max_playouts":max_playouts, "max_tree_nodes":250_000, "entry_digest":document.differential_digest(),
+        "max_turns":horizon, "max_actions":max_actions(horizon), "max_playouts":max_playouts, "max_tree_nodes":250_000, "entry_digest":document.differential_digest(),
         "playouts":playouts, "win_visits":wins, "deaths":deaths, "cutoffs":cutoffs,
         "refused_playouts":refused_playouts, "refusals":search.refusals, "first_refusal":search.first_refusal,
         "transitions_including_replay":search.transitions, "tree_nodes":tree.len(), "improvements":improvements, "best":achieved});
+    // Only a cancelled run says so, so every other report is unchanged.
+    if cancelled {
+        report["cancelled"] = json!(true);
+    }
     // Only a holdback run names its limit, so a default run's report is
     // byte-identical to the pre-holdback one.
     if !potion_limit.is_unlimited() {
         report["potion_limit"] = potion_limit.to_json();
+    }
+    // Likewise only an objective run names its objective.
+    if let Some(scorer) = &scorer {
+        report["objective"] = json!(Objective {
+            baseline: Some(scorer.baseline),
+            ..scorer.objective
+        });
     }
     Ok(report)
 }
@@ -676,7 +1058,7 @@ fn search_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{hot::HotMonster, ids::MonsterKind, powers::SlotWire};
+    use crate::{hot::HotMonster, hot::PileId, ids::MonsterKind, powers::SlotWire};
 
     fn battleworn_root() -> HotState {
         let mut state = HotState::at_defaults();
@@ -721,15 +1103,15 @@ mod tests {
             timed_out(&root, 80),
             timed_out(&root, 60),
         );
-        assert!(ranking(&kill_equal, goal) > ranking(&timeout_equal, goal));
-        assert!(ranking(&kill_low, goal) > ranking(&timeout_high, goal));
+        assert!(ranking(&kill_equal, goal, None) > ranking(&timeout_equal, goal, None));
+        assert!(ranking(&kill_low, goal, None) > ranking(&timeout_high, goal, None));
         assert!(reward(&kill_equal, initial, goal) > reward(&timeout_equal, initial, goal));
         assert!(reward(&kill_low, initial, goal) > reward(&timeout_high, initial, goal));
 
         let mut lost = root.clone();
         lost.hp = 0;
         lost.history.over = true;
-        assert!(ranking(&timed_out(&root, 1), goal) > ranking(&lost, goal));
+        assert!(ranking(&timed_out(&root, 1), goal, None) > ranking(&lost, goal, None));
         assert!(reward(&timed_out(&root, 1), initial, goal) > reward(&lost, initial, goal));
         assert!(reward(&timed_out(&root, 1), initial, goal) > 0.);
     }
@@ -747,8 +1129,309 @@ mod tests {
         let mut fled = root.clone();
         fled.monsters_mut().clear();
         fled.history.over = true;
-        assert_eq!(ranking(&fled, goal), (true, true, 60, 0, -fled.turn));
+        assert_eq!(
+            ranking(&fled, goal, None),
+            (true, true, 60_000, 0, -fled.turn)
+        );
         assert_eq!(reward(&fled, 80, goal), 0.5 + 0.5 * 60. / 80.);
+    }
+
+    /// A Brightest Flame Silent fixture's entry (54 max HP), and its catalog.
+    fn objective_root() -> (HotState, Catalog) {
+        let document: CanonicalStateV2 = serde_json::from_str(include_str!(
+            "../../eval/fights/fabfce8e9cef1e2e/entry.canonical.json"
+        ))
+        .unwrap();
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let root = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        (root, catalog)
+    }
+
+    fn won_at(root: &HotState, hp: i32, max_hp: i32, gold: i32) -> HotState {
+        let mut state = root.clone();
+        for monster in state.monsters_mut().iter_mut() {
+            monster.hp = 0;
+        }
+        state.history.over = true;
+        (state.hp, state.max_hp, state.gold) = (hp, max_hp, gold);
+        state
+    }
+
+    /// #4077: with no objective a lost point of max HP is free (and the
+    /// reward even favours it); with one, the same end HP at a lower max HP
+    /// ranks and rewards lower, normalized by the baseline's max HP.
+    #[test]
+    fn an_objective_prices_max_hp_and_gold_against_the_baseline() {
+        let (root, catalog) = objective_root();
+        let goal = BattlewornObjective::of_root(&root);
+        let initial = enemy_hp(&root);
+        let (max, gold) = (root.max_hp, root.gold);
+        let scorer = Scorer {
+            objective: Objective {
+                max_hp: 2.0,
+                gold: 0.1,
+                ..Objective::default()
+            },
+            baseline: Permanents::of(&root, &catalog),
+        };
+        assert_eq!(scorer.baseline.max_hp, i64::from(max));
+        let scored = Some((&scorer, &catalog));
+        let (kept, burned, fed, paid) = (
+            won_at(&root, 47, max, gold),
+            won_at(&root, 47, max - 2, gold),
+            won_at(&root, 46, max + 3, gold),
+            won_at(&root, 47, max, gold + 20),
+        );
+
+        assert_eq!(ranking(&kept, goal, None), ranking(&burned, goal, None));
+        assert!(reward(&burned, initial, goal) > reward(&kept, initial, goal));
+
+        assert_eq!(scorer.value(&kept, &catalog), 47.);
+        assert_eq!(scorer.value(&burned, &catalog), 43.);
+        assert_eq!(scorer.value(&fed, &catalog), 52.);
+        assert_eq!(scorer.value(&paid, &catalog), 49.);
+        assert!(ranking(&kept, goal, scored) > ranking(&burned, goal, scored));
+        assert!(ranking(&fed, goal, scored) > ranking(&kept, goal, scored));
+        assert!(ranking(&paid, goal, scored) > ranking(&kept, goal, scored));
+        let rewarded = |s: &HotState| objective_reward(s, initial, goal, &scorer, &catalog);
+        assert_eq!(rewarded(&burned), 0.5 + 0.5 * 43. / f64::from(max));
+        assert!(rewarded(&kept) > rewarded(&burned));
+        assert!(rewarded(&fed) > rewarded(&kept));
+
+        // Every win stays above every loss, however much it spends.
+        let spent = won_at(&root, 1, 20, 0);
+        assert!(scorer.value(&spent, &catalog) < 0.);
+        assert_eq!(rewarded(&spent), 0.5);
+        let mut lost = root.clone();
+        lost.hp = 0;
+        lost.history.over = true;
+        assert!(ranking(&spent, goal, scored) > ranking(&lost, goal, scored));
+        assert!(rewarded(&lost) < 0.);
+        assert_eq!(rewarded(&lost), reward(&lost, initial, goal));
+    }
+
+    /// #4077: a card a Thieving Hopper escapes with costs the objective's
+    /// `stolen_card` weight; one its death gave back costs nothing. With no
+    /// weight the escape at higher HP outranks the kill, as it did before.
+    #[test]
+    fn a_card_the_hopper_keeps_is_priced_and_one_it_returns_is_not() {
+        use crate::hot::{
+            CardInstanceState, HopperDeckRow, HopperDeckState, HopperLootEvent, HopperLootKind,
+            HotCard,
+        };
+        let (root, catalog) = objective_root();
+        let goal = BattlewornObjective::of_root(&root);
+        let row = HopperDeckRow {
+            card: HotCard {
+                uid: 1,
+                atom: 0,
+                flags: 0,
+            },
+            state: CardInstanceState::default(),
+        };
+        let event = |kind| HopperLootEvent {
+            kind,
+            row: row.clone(),
+        };
+        let with_history = |hp, history| {
+            let mut state = won_at(&root, hp, root.max_hp, root.gold);
+            state.card_states.set_hopper(Some(HopperDeckState {
+                master: Vec::new(),
+                history,
+                transformed: Vec::new(),
+            }));
+            state
+        };
+        let escaped = with_history(47, vec![event(HopperLootKind::Stolen)]);
+        let killed = with_history(
+            40,
+            vec![
+                event(HopperLootKind::Stolen),
+                event(HopperLootKind::Returned),
+            ],
+        );
+        let scorer = Scorer {
+            objective: Objective {
+                stolen_card: 20.0,
+                ..Objective::default()
+            },
+            baseline: Permanents::of(&root, &catalog),
+        };
+        assert_eq!(Permanents::of(&escaped, &catalog).stolen_cards, 1);
+        assert_eq!(Permanents::of(&killed, &catalog).stolen_cards, 0);
+        assert_eq!(scorer.value(&escaped, &catalog), 27.);
+        assert_eq!(scorer.value(&killed, &catalog), 40.);
+        assert!(ranking(&escaped, goal, None) > ranking(&killed, goal, None));
+        let scored = Some((&scorer, &catalog));
+        assert!(ranking(&killed, goal, scored) > ranking(&escaped, goal, scored));
+
+        let spec = catalog.spec(0).unwrap();
+        let name = format!(
+            "{}{}",
+            spec.identity.id.as_str(),
+            "+".repeat(usize::from(spec.identity.upgrade))
+        );
+        assert_eq!(scorer.report(&escaped, &catalog)["stolen"], json!([name]));
+        assert_eq!(scorer.report(&killed, &catalog)["stolen"], json!([]));
+    }
+
+    /// #4077: a line that dies and revives through Lizard Tail at half max HP
+    /// costs the objective's `lizard_tail` weight, so a line that survives
+    /// lower outranks it; with no weight the revive wins, as it did before.
+    /// A tail already spent at the baseline costs nothing more.
+    #[test]
+    fn a_lizard_tail_revive_is_priced_against_the_baseline() {
+        let (mut root, catalog) = objective_root();
+        root.fanouts
+            .set_batch_eight_deep_relic_ownership(false, false, false, true, false);
+        let goal = BattlewornObjective::of_root(&root);
+        let mut revived = won_at(&root, root.max_hp / 2, root.max_hp, root.gold);
+        revived.fanouts.set_lizard_tail_used(true);
+        let survived = won_at(&root, root.max_hp / 2 - 10, root.max_hp, root.gold);
+        let scorer = Scorer {
+            objective: Objective {
+                lizard_tail: 40.0,
+                ..Objective::default()
+            },
+            baseline: Permanents::of(&root, &catalog),
+        };
+        assert_eq!(Permanents::of(&root, &catalog).lizard_tail_used, 0);
+        assert_eq!(Permanents::of(&revived, &catalog).lizard_tail_used, 1);
+        assert_eq!(
+            scorer.value(&revived, &catalog),
+            f64::from(root.max_hp / 2) - 40.
+        );
+        assert!(ranking(&revived, goal, None) > ranking(&survived, goal, None));
+        let scored = Some((&scorer, &catalog));
+        assert!(ranking(&survived, goal, scored) > ranking(&revived, goal, scored));
+
+        let spent = Scorer {
+            baseline: Permanents::of(&revived, &catalog),
+            ..scorer
+        };
+        assert_eq!(spent.value(&revived, &catalog), f64::from(root.max_hp / 2));
+    }
+
+    /// #4123: a deck-linked Goopy Defend's play raises `quest.goopy` and the
+    /// objective's value by the weight; a clone of it (no `DeckVersion`,
+    /// `CardModel::AfterCloned` RVA `0x7d31c` IL_0039-IL_003b) grows on its
+    /// own play but adds nothing, and neither does an unlinked Goopy copy.
+    #[test]
+    fn a_linked_goopy_play_is_priced_and_a_clones_is_not() {
+        let mut document: CanonicalStateV2 = serde_json::from_str(include_str!(
+            "../fixtures/canonical_state_v2_ironclad_toadpoles.json"
+        ))
+        .unwrap();
+        let hand = document.piles.get_mut("hand").unwrap();
+        hand[2].enchantment = Some(json!(["GOOPY", 2]));
+        hand[3] = hand[2].clone();
+        hand[3].uid = Some(3);
+        document
+            .player
+            .insert("goopy_deck_links".to_owned(), json!([[2, 0]]));
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let root = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        let scorer = Scorer {
+            objective: Objective {
+                quest: QuestWeights {
+                    goopy: 1.5,
+                    ..QuestWeights::default()
+                },
+                ..Objective::default()
+            },
+            baseline: Permanents::of(&root, &catalog),
+        };
+        assert_eq!(scorer.baseline.quest.goopy, 2);
+        let amount = |state: &HotState, uid: u32| {
+            PileId::ALL
+                .into_iter()
+                .flat_map(|pile| state.piles.get(pile).as_slice().iter().copied())
+                .find(|card| card.uid == uid)
+                .and_then(|card| crate::catalog::goopy_amount(catalog.spec(card.atom)?.identity))
+        };
+        let play = |state: &HotState, uid: u32| {
+            engine::apply_action_into(
+                state,
+                &catalog,
+                &Action::Play {
+                    uid,
+                    target: None,
+                    selection: crate::engine::SelectionRef::NONE,
+                },
+                &mut Vec::new(),
+            )
+            .unwrap()
+        };
+        let base = scorer.value(&root, &catalog);
+
+        let linked = play(&root, 2);
+        assert_eq!(amount(&linked, 2), Some(3));
+        assert_eq!(Permanents::of(&linked, &catalog).quest.goopy, 3);
+        assert_eq!(scorer.value(&linked, &catalog), base + 1.5);
+
+        let unlinked = play(&root, 3);
+        assert_eq!(amount(&unlinked, 3), Some(3));
+        assert_eq!(Permanents::of(&unlinked, &catalog).quest.goopy, 2);
+        assert_eq!(scorer.value(&unlinked, &catalog), base);
+
+        let mut cloned = root.clone();
+        let source = cloned.piles.get(PileId::Hand).as_slice()[2];
+        crate::engine::cards::inject_generated_clones_bottom(
+            &mut cloned,
+            &catalog,
+            source,
+            1,
+            PileId::Hand,
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let clone = *cloned.piles.get(PileId::Hand).as_slice().last().unwrap();
+        assert_ne!(clone.uid, source.uid);
+        assert_eq!(cloned.card_states.goopy_deck_links(), &[(2, 0)]);
+        let clone_played = play(&cloned, clone.uid);
+        assert_eq!(amount(&clone_played, clone.uid), Some(3));
+        assert_eq!(amount(&clone_played, 2), Some(2));
+        assert_eq!(scorer.value(&clone_played, &catalog), base);
+    }
+
+    /// A malformed objective refuses rather than steering the search.
+    #[test]
+    fn a_malformed_objective_refuses() {
+        let bad = |objective: Objective| objective.validate().is_err();
+        assert!(!bad(Objective::default()));
+        assert!(bad(Objective {
+            max_hp: f64::NAN,
+            ..Objective::default()
+        }));
+        assert!(bad(Objective {
+            gold: f64::INFINITY,
+            ..Objective::default()
+        }));
+        assert!(bad(Objective {
+            baseline: Some(Permanents::default()),
+            ..Objective::default()
+        }));
+        let parsed: Result<Objective, _> = serde_json::from_value(json!({"max_hp": 2, "hp": 1}));
+        assert!(parsed.is_err());
+    }
+
+    /// The action cap grows with the horizon: 256 per 20 turns, so the
+    /// default horizon is unchanged and a long one is not cut at 256.
+    #[test]
+    fn the_action_cap_grows_with_the_horizon() {
+        assert_eq!(max_actions(1), 256);
+        assert_eq!(max_actions(20), 256);
+        assert_eq!(max_actions(21), 512);
+        assert_eq!(max_actions(60), 768);
+        assert_eq!(max_actions(100), 1280);
+
+        let mut state = HotState::at_defaults();
+        state.hp = 60;
+        state.turn = 1;
+        assert!(stopped(&state, 256, 20));
+        assert!(!stopped(&state, 256, 60));
+        assert!(!stopped(&state, 767, 60));
+        assert!(stopped(&state, 768, 60));
     }
     fn argv(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|s| s.to_string()).collect()

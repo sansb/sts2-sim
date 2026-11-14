@@ -9371,6 +9371,65 @@ pub(crate) fn misery_roster_can_present_a_recipient(state: &crate::hot::HotState
     }
 }
 
+/// Can `Misery` ever read this monster — as its source or as one of its
+/// recipients — from this state on? (#4113)
+///
+/// Current-build authority is `sts2.dll` SHA-256
+/// `9cb4f1ad8c9f284aa8fec3122ffd6d780bbf543d875c817abdd12ff63fbf12b4`.
+/// `Misery/<OnPlay>d__3::MoveNext` `0x3ad358` reads exactly two creatures'
+/// powers:
+///
+/// * **The source** is `cardPlay.Target` (IL_0029-IL_004a, `get_Powers` at
+///   IL_004a). A card's target must be alive: `CardModel::IsValidTarget`
+///   `0x7dd80` returns false at IL_0027-IL_0030 for a non-null target whose
+///   `Creature::get_IsAlive` is false, and `get_IsAlive` `0x11d0fb` is
+///   `CurrentHp > 0` (IL_0002-IL_0008) — the engine's `hp > 0`. The engine's
+///   own card targeting refuses a dead monster for every play that can carry
+///   a `Misery` (`play::PlaySource::allow_dead_target` is set only
+///   for Knife Trap, which plays Shivs alone).
+/// * **The recipients** come from `ICombatState::get_HittableEnemies` taken at
+///   IL_01ed (`CombatState::get_HittableEnemies` `0x1373a5`, predicate
+///   `0x3f91ba`), and `Creature::get_IsHittable` `0x11d298` returns false at
+///   IL_0002-IL_000a for a creature whose `get_IsDead` `0x11d106` (= `!IsAlive`)
+///   holds. `misery_inner` filters its recipients by `hp > 0` the same way, so
+///   neither the snapshot it takes of a recipient nor the source snapshot can
+///   ever be of a dead monster.
+///
+/// So a monster that is dead now is read only if it can come back to life.
+/// The engine's corpse is not the native one in what it carries: both death
+/// cleanups (`finish_monster_death_body`, `finish_secondary_death_cascade`) reset the
+/// acquisition ledger but, for an ordinary corpse, keep `weak`/`vuln` (and a
+/// few other scalars) that native removes —
+/// `Creature::RemoveAllPowersAfterDeath` `0x11dbac` removes every power the
+/// filter `0x3dad34` selects, and `PowerModel::ShouldPowerBeRemovedAfterOwnerDeath`
+/// `0x840dd` is `true` for every power that does not override it (only
+/// Adaptable, DieForYou, Minion, PainfulStabs, Reattach, SteamEruption and a
+/// test mock do). That residue is inert because nothing reads a permanently
+/// dead row, which is exactly what made it refuse here: two of those
+/// leftover debuffs with no ledger fail [`misery_snapshot`] (#4113, a dead
+/// Snapping Jaxfruit's `weak: 1, vuln: 1` beside a live Slithering Strangler).
+///
+/// A corpse that **can** return keeps counting, so this never lets a root
+/// admit and then refuse late inside `misery_inner` once the corpse revives.
+/// The engine raises a dead row's HP in exactly three places, each keyed on
+/// state this predicate reads:
+///
+/// * an illusion's `ReviveMove` (`turn.rs`, `revive_stage ==
+///   monsters::ILLUSION_REVIVING`; a stun-dropped revive keeps
+///   `ILLUSION_REVIVE_DROPPED`, also nonzero);
+/// * a Decimillipede segment's Reattach (`revive_stage ==
+///   monsters::SEGMENT_REVIVE_REATTACH`, reached from the nonzero
+///   `SEGMENT_REVIVE_DEAD` / `SEGMENT_REVIVE_STUN_KEPT`);
+/// * the Test Subject's respawn move on its retained corpse, read here by
+///   kind.
+///
+/// Every other HP write either targets a live monster (Fur Coat), builds a
+/// fresh creature (the Axebot Stock respawn, `HotMonster::new`), or sets HP
+/// to a lethal value.
+pub(crate) fn misery_can_ever_read(monster: &HotMonster) -> bool {
+    monster.hp > 0 || monster.revive_stage != 0 || monster.kind == MonsterKind::TestSubject
+}
+
 /// Fold each selected temporary-Strength wrapper's frozen amount into the
 /// frozen `StrengthPower` value, in place (#2693 S3).
 ///
@@ -19345,8 +19404,9 @@ mod tests {
             );
         }
 
-        // The identity is Entrench's alone: Nimble on another card the
-        // generated column does not mark stays outside the predicate.
+        // The identity is Entrench's or Mirage's alone: Nimble on another
+        // card the generated column does not mark stays outside the
+        // predicate.
         let mut builder = CatalogBuilder::new();
         let atom = builder
             .intern(CardIdentity {
@@ -19359,7 +19419,7 @@ mod tests {
             })
             .unwrap();
         let strike = *builder.build().spec(atom).unwrap();
-        assert!(!crate::engine::play::nimble_entrench_identity_is_exact(
+        assert!(!crate::engine::play::nimble_unlisted_identity_is_exact(
             &strike
         ));
         assert!(!crate::engine::play::static_body_enchantment_identity_is_exact(&strike));
@@ -23883,6 +23943,64 @@ mod tests {
         assert!(misery_roster_can_present_a_recipient(
             &HotState::at_defaults()
         ));
+    }
+
+    /// #4113 — each disjunct of [`misery_can_ever_read`]: a live monster, a
+    /// corpse with a pending revive stage (illusion and segment), and the Test
+    /// Subject's retained corpse are readable; a permanently dead ordinary
+    /// corpse is not, whatever residue it carries.
+    #[test]
+    fn misery_reads_live_and_revivable_monsters_but_never_a_permanent_corpse() {
+        let live = HotMonster::new(MonsterKind::SnappingJaxfruit, 34);
+        assert!(misery_can_ever_read(&live));
+
+        let mut corpse = HotMonster::new(MonsterKind::SnappingJaxfruit, 34);
+        corpse.hp = -1;
+        corpse.powers.set(PowerId::Weak, SlotWire::Int, 1);
+        corpse.powers.set(PowerId::Vuln, SlotWire::Int, 1);
+        assert!(
+            misery_snapshot(&corpse).is_err(),
+            "the #4113 residue is exactly what the snapshot refuses"
+        );
+        assert!(!misery_can_ever_read(&corpse));
+        let mut zero = corpse.clone();
+        zero.hp = 0;
+        assert!(!misery_can_ever_read(&zero));
+
+        for (kind, stage) in [
+            (
+                MonsterKind::Parafright,
+                super::super::monsters::ILLUSION_REVIVING,
+            ),
+            (
+                MonsterKind::EyeWithTeeth,
+                super::super::monsters::ILLUSION_REVIVE_DROPPED,
+            ),
+            (
+                MonsterKind::DecimillipedeSegment,
+                super::super::monsters::SEGMENT_REVIVE_DEAD,
+            ),
+            (
+                MonsterKind::DecimillipedeSegment,
+                super::super::monsters::SEGMENT_REVIVE_STUN_KEPT,
+            ),
+            (
+                MonsterKind::DecimillipedeSegment,
+                super::super::monsters::SEGMENT_REVIVE_REATTACH,
+            ),
+        ] {
+            let mut reviving = HotMonster::new(kind, 30);
+            reviving.hp = 0;
+            reviving.revive_stage = stage;
+            assert!(misery_can_ever_read(&reviving), "{kind:?} at stage {stage}");
+            // The same corpse with no revive pending is gone for good.
+            reviving.revive_stage = 0;
+            assert!(!misery_can_ever_read(&reviving), "{kind:?} with no revive");
+        }
+
+        let mut test_subject = HotMonster::new(MonsterKind::TestSubject, 100);
+        test_subject.hp = 0;
+        assert!(misery_can_ever_read(&test_subject));
     }
 
     /// #2647 B2 lifts the disjunct B1 deliberately left standing: an

@@ -1,4 +1,5 @@
-//! #2665: BigBang, EscapePlan, and Expertise own their Draw tails.
+//! #2665: BigBang, EscapePlan, and Expertise own their Draw tails. #4102:
+//! so does Brightest Flame, whose tail is its max-HP loss.
 //!
 //! Each body issues its Draw as an authenticated CardPlay-owned tail, so a
 //! Hellraiser selection or Stratagem reshuffle can suspend it mid-command.
@@ -340,6 +341,92 @@ fn expertise_hellraiser_consumed_card_keeps_its_retain() {
         assert!(
             state.card_states.get(2).transient_retain,
             "the retained sibling keeps its Retain"
+        );
+    }
+}
+
+/// #4102: a root that reaches Hellraiser, a selecting Strike and Stratagem,
+/// with Brightest Flame in the deck and more cards than Stratagem's Amount,
+/// is admitted. Brightest Flame's synchronous Draw was the last registry row
+/// that `admission` counted as an unowned Draw source, so this root used to
+/// refuse by both `Hellraiser synchronous Strike closure` and `stratagem
+/// selection` (the CuckChair root at seed LJG0CZR2E9TG, floor 37).
+#[test]
+fn brightest_flame_beside_reachable_hellraiser_and_stratagem_admits() {
+    for level in 0..=1 {
+        let mut doc = entry();
+        doc.piles = serde_json::from_value(json!({
+            "hand": [
+                {"id":"BRIGHTEST_FLAME","uid":0,"upgrade":level},
+                {"id":"HELLRAISER","uid":1,"upgrade":0},
+                {"id":"STRATAGEM","uid":2,"upgrade":0}
+            ],
+            "draw": [
+                {"id":"SEEKER_STRIKE","uid":3,"upgrade":0},
+                {"id":"SCULPTING_STRIKE","uid":4,"upgrade":0},
+                {"id":"DEFEND_SILENT","uid":5,"upgrade":0}
+            ],
+            "discard": [],
+        }))
+        .unwrap();
+        let catalog = HotBoundary::catalog_from_canonical(&doc).unwrap();
+        let state = HotBoundary::from_canonical(&doc, &catalog).unwrap();
+        assert_eq!(
+            engine::admit(&doc, &state, &catalog),
+            Ok(()),
+            "level {level}"
+        );
+    }
+}
+
+/// #4102: Brightest Flame's parked Draw re-derives its count from the
+/// program (two, three upgraded), so a forged `requested` does not load,
+/// and every answer of the honest park loses the max HP after the Draw.
+#[test]
+fn brightest_flame_stratagem_park_resumes_the_loss_and_refuses_a_forged_count() {
+    for level in 0..=1 {
+        let mut doc = entry();
+        doc.player.insert("stratagem".into(), json!(1));
+        doc.piles = serde_json::from_value(json!({
+            "hand": [{"id":"BRIGHTEST_FLAME","uid":0,"upgrade":level}],
+            "draw": [],
+            "discard": [
+                {"id":"DEFEND_SILENT","uid":1,"upgrade":0},
+                {"id":"DEFEND_SILENT","uid":2,"upgrade":0},
+                {"id":"SCULPTING_STRIKE","uid":3,"upgrade":0}
+            ],
+        }))
+        .unwrap();
+        let result = play(&doc, 0);
+        let parked = wire(&doc, &result.state);
+        assert!(parked.player.contains_key("pending"), "level {level}");
+        assert_eq!(
+            result.state.max_hp, 100,
+            "level {level}: no loss before the answer"
+        );
+        let done = terminals(&parked);
+        assert!(!done.is_empty());
+        for terminal in &done {
+            let catalog = HotBoundary::catalog_from_canonical(terminal).unwrap();
+            let state = HotBoundary::from_canonical(terminal, &catalog).unwrap();
+            assert_eq!(state.max_hp, 98, "level {level}");
+        }
+
+        let mut forged = parked.clone();
+        let owner = forged
+            .continuations
+            .iter_mut()
+            .find(|frame| frame.frame_type == "DrawFrame")
+            .expect("a parked Draw carries its record");
+        owner.fields.insert("requested".to_owned(), json!(5));
+        let refused = HotBoundary::catalog_from_canonical(&forged).and_then(|catalog| {
+            HotBoundary::from_canonical(&forged, &catalog).map(|state| (catalog, state))
+        });
+        assert!(
+            refused.is_err()
+                || refused
+                    .is_ok_and(|(catalog, state)| engine::admit(&forged, &state, &catalog).is_err()),
+            "level {level}: an inflated requested count cannot authenticate"
         );
     }
 }

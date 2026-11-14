@@ -329,6 +329,7 @@ pub enum PlayerSlot {
     GeneticAlgorithmDeckGrowth,
     Gigantification,
     GigantificationBound,
+    GoopyDeckLinks,
     GremlinMercGoldProportionHalves,
     GremlinMercGoldWasStolen,
     GremlinMercReturnedGold,
@@ -561,7 +562,7 @@ pub struct FieldSpec<S: 'static> {
 // (deleted #2999; `PROJECTION_PARITY_CENSUS.md` is its frozen last run).
 const _: () = assert!(crate::encounters::MODELED_ASCENSION == 10);
 
-pub const PLAYER_FIELDS: [FieldSpec<PlayerSlot>; 229] = [
+pub const PLAYER_FIELDS: [FieldSpec<PlayerSlot>; 230] = [
     spec(
         "after_block_gained_power_order",
         PlayerSlot::AfterBlockGainedPowerOrder,
@@ -907,6 +908,11 @@ pub const PLAYER_FIELDS: [FieldSpec<PlayerSlot>; 229] = [
         FieldDefault::Bool(false),
     ),
     spec("gold", PlayerSlot::Gold, FieldDefault::Int(0)),
+    spec(
+        "goopy_deck_links",
+        PlayerSlot::GoopyDeckLinks,
+        FieldDefault::EmptyList,
+    ),
     spec(
         "gremlin_merc_gold_proportion_halves",
         PlayerSlot::GremlinMercGoldProportionHalves,
@@ -1832,6 +1838,24 @@ fn player_spec(name: &str) -> Option<&'static FieldSpec<PlayerSlot>> {
     match PLAYER_FIELDS.binary_search_by(|field| field.name.cmp(name)) {
         Ok(index) => Some(&PLAYER_FIELDS[index]),
         Err(_) => None,
+    }
+}
+
+/// A mapped player field's value in `document`, reading an elided key as the
+/// field's default (#4091). `None` for an unmapped name, or for an absent
+/// field that has no default.
+pub fn player_field(document: &CanonicalStateV2, name: &str) -> Option<Value> {
+    let spec = player_spec(name)?;
+    if let Some(value) = document.player.get(name) {
+        return Some(value.clone());
+    }
+    match spec.default {
+        FieldDefault::Required => None,
+        FieldDefault::Int(number) => Some(Value::from(number)),
+        FieldDefault::Bool(flag) => Some(Value::Bool(flag)),
+        FieldDefault::Text(text) => Some(Value::from(text)),
+        FieldDefault::EmptyList => Some(Value::Array(Vec::new())),
+        FieldDefault::Null => Some(Value::Null),
     }
 }
 
@@ -3667,6 +3691,138 @@ fn scythe_deck_growth_value(state: &HotState, catalog: Option<&Catalog>) -> Opti
     ))
 }
 
+/// Decode and check the document's `goopy_deck_links`, `[[uid, deck_row],
+/// ...]` ascending by uid (see [`crate::hot::CardStates::goopy_deck_links`]).
+///
+/// Each link must name exactly one live, non-legacy pile card whose identity
+/// carries `GOOPY` (an orphaned or forged link refuses), and a Thieving Hopper
+/// fight carries its `DeckVersion` objects as master rows, never as links.
+/// The deck row is the entering deck's save-array index, which the document
+/// cannot check against a deck it does not carry; uniqueness of uids and rows
+/// is [`crate::hot::CardStates::set_goopy_deck_links`]'.
+fn goopy_deck_links_from_wire(
+    state: &HotState,
+    catalog: &Catalog,
+    wire: &Value,
+) -> Result<Vec<(u32, u32)>, BoundaryRefusal> {
+    const FIELD: &str = "goopy_deck_links";
+    let refuse = |detail| unrepresentable(Entity::Player, FIELD, detail);
+    if state.card_states.hopper().is_some() {
+        return Err(refuse("a Thieving Hopper fight links through master rows"));
+    }
+    let rows = wire
+        .as_array()
+        .ok_or_else(|| refuse("expected a list of [uid, deck_row]"))?;
+    let mut links = Vec::with_capacity(rows.len());
+    for row in rows {
+        let pair = row
+            .as_array()
+            .filter(|pair| pair.len() == 2)
+            .and_then(|pair| {
+                let uid = u32::try_from(pair[0].as_u64()?).ok()?;
+                let deck_row = u32::try_from(pair[1].as_u64()?).ok()?;
+                Some((uid, deck_row))
+            })
+            .ok_or_else(|| refuse("expected a list of [uid, deck_row]"))?;
+        if links
+            .last()
+            .is_some_and(|prior: &(u32, u32)| prior.0 >= pair.0)
+        {
+            return Err(refuse("links must be strictly ascending by uid"));
+        }
+        let mut holders = PileId::ALL.into_iter().flat_map(|pile| {
+            state
+                .piles
+                .get(pile)
+                .as_slice()
+                .iter()
+                .filter(move |card| card.uid == pair.0)
+        });
+        let (Some(card), None) = (holders.next(), holders.next()) else {
+            return Err(unrepresentable(
+                Entity::Card(pair.0),
+                FIELD,
+                "a Goopy DeckVersion link must name exactly one live card",
+            ));
+        };
+        let goopy = catalog
+            .spec(card.atom)
+            .and_then(|spec| crate::catalog::goopy_amount(spec.identity))
+            .is_some();
+        if !goopy || card.flags & CARD_FLAG_LEGACY != 0 {
+            return Err(unrepresentable(
+                Entity::Card(pair.0),
+                FIELD,
+                "a Goopy DeckVersion link must name a GOOPY card with a physical uid",
+            ));
+        }
+        links.push(pair);
+    }
+    Ok(links)
+}
+
+/// The summed run-deck Goopy `Amount` over every `DeckVersion` the state
+/// links: each ordinary fight's linked live copy
+/// ([`crate::hot::CardStates::goopy_deck_links`]), or each Thieving Hopper
+/// master row carrying `GOOPY` (`goopy_after_card_played` grows a played
+/// copy's master row in lockstep). A combat-only copy (a clone, a generated
+/// card) has no link and is not counted. `None` when a link names no live
+/// GOOPY card, which admission never produces.
+pub(crate) fn goopy_deck_amount_total(state: &HotState, catalog: &Catalog) -> Option<i64> {
+    let amount = |atom| {
+        catalog
+            .spec(atom)
+            .and_then(|spec| crate::catalog::goopy_amount(spec.identity))
+    };
+    if let Some(deck) = state.card_states.hopper() {
+        return Some(
+            deck.master
+                .iter()
+                .filter_map(|row| amount(row.card.atom))
+                .map(i64::from)
+                .sum(),
+        );
+    }
+    state
+        .card_states
+        .goopy_deck_links()
+        .iter()
+        .map(|&(uid, _)| {
+            let card = PileId::ALL.into_iter().find_map(|pile| {
+                state
+                    .piles
+                    .get(pile)
+                    .as_slice()
+                    .iter()
+                    .find(|card| card.uid == uid)
+            })?;
+            amount(card.atom).map(i64::from)
+        })
+        .sum()
+}
+
+/// The summed run-deck growth of every `card` (`GeneticAlgorithm` or
+/// `TheScythe`) the state links to a `DeckVersion`: the total of the
+/// `genetic_algorithm_deck_growth` or `scythe_deck_growth` rows the document
+/// projects. A combat-only copy (a clone, a generated card) has no row, so
+/// its growth is not counted. `None` where the projection itself is, and for
+/// any other card.
+pub(crate) fn deck_growth_total(
+    state: &HotState,
+    catalog: Option<&Catalog>,
+    card: CardId,
+) -> Option<i64> {
+    let rows = match card {
+        CardId::GeneticAlgorithm => genetic_algorithm_deck_growth_value(state, catalog)?,
+        CardId::TheScythe => scythe_deck_growth_value(state, catalog)?,
+        _ => return None,
+    };
+    rows.as_array()?
+        .iter()
+        .map(|row| row.get(1).and_then(Value::as_i64))
+        .sum()
+}
+
 fn player_read(state: &HotState, catalog: Option<&Catalog>, slot: PlayerSlot) -> Value {
     let history = &state.history;
     let owns = |relic| catalog.is_some_and(|catalog| catalog.hooks().owns(relic));
@@ -4244,6 +4400,14 @@ fn player_read(state: &HotState, catalog: Option<&Catalog>, slot: PlayerSlot) ->
         PlayerSlot::ScytheDeckGrowth => {
             scythe_deck_growth_value(state, catalog).unwrap_or_else(|| Value::Array(Vec::new()))
         }
+        PlayerSlot::GoopyDeckLinks => Value::Array(
+            state
+                .card_states
+                .goopy_deck_links()
+                .iter()
+                .map(|&(uid, row)| Value::Array(vec![Value::from(uid), Value::from(row)]))
+                .collect(),
+        ),
         PlayerSlot::SelfReturnFinishedUidsCurrentTurn => Value::Array(
             state
                 .card_states
@@ -5937,7 +6101,9 @@ fn player_write(
             })?);
         }
         PlayerSlot::ExactPiles => state.exact_piles = as_flag(entity, name, value)?,
-        PlayerSlot::GeneticAlgorithmDeckGrowth | PlayerSlot::ScytheDeckGrowth => {
+        PlayerSlot::GeneticAlgorithmDeckGrowth
+        | PlayerSlot::ScytheDeckGrowth
+        | PlayerSlot::GoopyDeckLinks => {
             return Err(unrepresentable(
                 entity,
                 name,
@@ -14643,6 +14809,23 @@ impl HotBoundary {
                 builder.intern(ally_card_identity(payload, "imitation_clone_records")?)?;
             }
         }
+        // History Course's remembered Attack is a frozen copy of the card as
+        // it was played, so it can name an identity no pile holds once the
+        // card is upgraded, transformed or removed since (#4080). Hydration
+        // looks its atom up, so the catalog interns it. It is reachable:
+        // `HistoryCourse/<AfterAutoPrePlayPhaseEntered>d__2::MoveNext` RVA
+        // `0x326aa8` (v0.111.0) AutoPlays `CreateDupe(card)` of the
+        // remembered card (IL_0086-00a1), and `finish_auto_pre_relic_tail`
+        // plays the retained entry when its uid has left every pile.
+        for field in [
+            "history_course_attack_current_turn",
+            "history_course_attack_previous_turn",
+        ] {
+            if let Some(value) = document.player.get(field).filter(|value| !value.is_null()) {
+                let (uid, canonical) = canonical_card_from_payload_pair(value)?;
+                builder.intern_reachable(card_identity(Entity::Card(uid), &canonical)?)?;
+            }
+        }
         if blade_symphony_reachable {
             builder.intern_reachable(CardIdentity {
                 id: CardId::Shiv,
@@ -15589,6 +15772,7 @@ impl HotBoundary {
         let mut active_play_value: Option<Value> = None;
         let mut genetic_algorithm_deck_growth_wire: Option<Value> = None;
         let mut scythe_deck_growth_wire: Option<Value> = None;
+        let mut goopy_deck_links_wire: Option<Value> = None;
         let mut constrict_sources_wire: Option<Value> = None;
         let mut hello_world_amount_on_turn_start_wire: Option<Value> = None;
         let mut tender_cards_played_wire: Option<Value> = None;
@@ -15733,6 +15917,8 @@ impl HotBoundary {
                     genetic_algorithm_deck_growth_wire = Some(value.clone());
                 } else if field.slot == PlayerSlot::ScytheDeckGrowth {
                     scythe_deck_growth_wire = Some(value.clone());
+                } else if field.slot == PlayerSlot::GoopyDeckLinks {
+                    goopy_deck_links_wire = Some(value.clone());
                 } else if field.slot == PlayerSlot::HopperMasterDeck {
                     hopper_master_wire = Some(value.clone());
                 } else if field.slot == PlayerSlot::HopperLootHistory {
@@ -17295,6 +17481,19 @@ impl HotBoundary {
                     "The Scythe DeckVersion link lacks its Hopper master row",
                 ));
             }
+        }
+        if let Some(wire) = goopy_deck_links_wire {
+            let links = goopy_deck_links_from_wire(&state, catalog, &wire)?;
+            state
+                .card_states
+                .set_goopy_deck_links(links)
+                .ok_or_else(|| {
+                    unrepresentable(
+                        Entity::Player,
+                        "goopy_deck_links",
+                        "two links share one uid or one DeckVersion row",
+                    )
+                })?;
         }
         let Some(derived_genetic_rows) = genetic_algorithm_deck_growth_value(&state, Some(catalog))
         else {
@@ -21993,12 +22192,45 @@ pub(crate) fn discovery_catalog_closure_is_exact(catalog: &Catalog, owner: Rewar
 /// `AddGeneratedCardToCombat` (IL_0114). So the two levels' closures differ
 /// only in their root identity. Rooting the probe at the level the fight
 /// holds keeps an L1-only deck from demanding an unreachable Discovery+0.
+///
+/// Admission now roots at each held identity
+/// ([`discovery_identity_catalog_closure_is_exact`], #3877); the witnesses
+/// keep this unenchanted level probe as the stale root they contrast it with.
+#[cfg(test)]
 pub(crate) fn discovery_level_catalog_closure_is_exact(
     catalog: &Catalog,
     owner: RewardPool,
     upgrade: u8,
 ) -> bool {
     generated_source_closure_is_exact(catalog, owner, CardId::Discovery, upgrade)
+}
+
+/// [`discovery_level_catalog_closure_is_exact`] rooted at one held Discovery
+/// identity, enchantment included (#3877, the Imbued Discovery+1 of
+/// `082J782KPUED` floors 44-48).
+///
+/// The level probe roots an UNENCHANTED Discovery, so a fight whose only
+/// Discovery is enchanted held no root it could probe, and the gate fell back
+/// to Discovery+0, which nothing in that deck can mint. The enchantment
+/// changes nothing Discovery draws: the walk's `CardId::Discovery` arm
+/// expands the same owner pool for every identity, and
+/// `Discovery/<OnPlay>d__4::MoveNext` (RVA `0x399254`) reads neither the
+/// upgrade nor the enchantment before `GetDistinctForCombat` (IL_007e). For
+/// Imbued in particular, `Imbued` (v0.111.0 SHA-256 `9cb4f1ad…12b4`) overrides
+/// only `CanEnchantCardType` (RVA `0xd60a9`), `ShouldStartAtBottomOfDrawPile`
+/// (RVA `0xd60af`), `ShowAmount` (RVA `0xd60b2`) and
+/// `AfterAutoPrePlayPhaseEntered` (RVA `0xd60b8`), whose body
+/// (`<AfterAutoPrePlayPhaseEntered>d__5::MoveNext` RVA `0x3882a8`) is an
+/// ordinary `CardCmd.AutoPlay` (IL_004d-005d) of the same OnPlay. Rooting the
+/// probe at the identity the catalog holds demands exactly that identity and
+/// its owner-pool closure.
+pub(crate) fn discovery_identity_catalog_closure_is_exact(
+    catalog: &Catalog,
+    owner: RewardPool,
+    identity: CardIdentity,
+) -> bool {
+    matches!(identity.id, CardId::Discovery)
+        && generated_identity_closure_is_exact(catalog, owner, identity)
 }
 
 /// Seed a closure PROBE with the per-fight facts that decide what this fight's
@@ -22038,7 +22270,23 @@ fn generated_source_closure_is_exact(
     source: CardId,
     upgrade: u8,
 ) -> bool {
-    if !matches!(upgrade, 0 | 1) {
+    generated_identity_closure_is_exact(
+        catalog,
+        owner,
+        CardIdentity {
+            id: source,
+            upgrade,
+            enchantment: None,
+        },
+    )
+}
+
+fn generated_identity_closure_is_exact(
+    catalog: &Catalog,
+    owner: RewardPool,
+    root: CardIdentity,
+) -> bool {
+    if !matches!(root.upgrade, 0 | 1) {
         return false;
     }
     let mut expected = CatalogBuilder::new();
@@ -22051,18 +22299,7 @@ fn generated_source_closure_is_exact(
     seed_closure_probe(&mut expected, catalog);
     let jackpot_pool = jackpot_pool_for_owner(Some(owner), true);
     let jackpot_pool = jackpot_pool.as_slice();
-    if intern_generated_identity_closure(
-        &mut expected,
-        CardIdentity {
-            id: source,
-            upgrade,
-            enchantment: None,
-        },
-        jackpot_pool,
-        Some(owner),
-    )
-    .is_err()
-    {
+    if intern_generated_identity_closure(&mut expected, root, jackpot_pool, Some(owner)).is_err() {
         return false;
     }
     let expected = expected.build();
@@ -22792,9 +23029,10 @@ fn intern_generation_preview(
     // instead (the Discovery precedent, #2767): it is independent of stream
     // position, so it is exact under every interleaving, and it takes nothing
     // from the shared preview `rng`. Every later preview it used to precede
-    // either closes completely too (Infernal Blade, below) or is still refused
-    // beside a Jack by `engine::admission`'s ordering gate (Abundance, Bundle
-    // of Joy, Distraction, White Noise), so no admitted preview moves.
+    // either closes completely too (Infernal Blade and Abundance, below; #4139
+    // for Abundance) or is still refused beside a Jack by
+    // `engine::admission`'s ordering gate (Bundle of Joy, Distraction, White
+    // Noise), so no admitted preview moves.
     // A lone Jack keeps the prefix: its catalog is unchanged by #3092.
     let jack_shares_generation = infernal_blades > 0
         || bundles_of_joy > 0
@@ -23005,9 +23243,38 @@ fn intern_generation_preview(
             || infernal_blades > 0
             || bundles_of_joy > 0
             || manifest_l0 + manifest_upgraded > 0;
+        // #4077: and beside a relic that draws the stream after a root
+        // (Crossbow every turn start, `0x322340` IL `0x00c2`/`0x00c7`; Choices
+        // Paradox, Vexing Puzzlebox and Toolbox on turn one, `0x321b0c` IL
+        // `0x00ae`/`0x00b3`, `0x333de0` IL `0x0098`/`0x009d`, `0x332adc` IL
+        // `0x00a3`/`0x00a8`; the per-relic proof is admission's
+        // `relic_generation_draw_follows_root`). Its draw moves the root's
+        // stream position as a White Noise does, so the seeded prefix is not
+        // where the live shuffle reads, and admission refused every such
+        // Abundance by name (`abundance generation ordering`, #3487). The
+        // complete closure is exact at any position. Owning the relic is
+        // enough here; admission decides whether its draw can still follow.
+        let relic_reads_generation = document
+            .player
+            .get("relics_entering")
+            .and_then(Value::as_array)
+            .is_some_and(|relics| {
+                relics.iter().any(|relic| {
+                    matches!(
+                        relic.as_str(),
+                        Some(
+                            "RELIC.CROSSBOW"
+                                | "RELIC.CHOICES_PARADOX"
+                                | "RELIC.VEXING_PUZZLEBOX"
+                                | "RELIC.TOOLBOX"
+                        )
+                    )
+                })
+            });
         let complete_closure = generation_potions
             || white_noise_shuffles > 0
             || hopper_theft_reads_generation
+            || relic_reads_generation
             || other_reader
             || abundance_offer_reads_generation_before_a_later_copy(
                 rng,
@@ -23134,9 +23401,13 @@ fn intern_generation_preview(
     // one-shuffle preview is unchanged.
     // A reachable generation potion moves the pick the same way (the
     // Distraction comment above has the IL).
+    // #4077: and beside an Abundance, whose play-time draw moves the Blade's
+    // prefix the same way (`Abundance/<OnPlay>d__6::MoveNext` RVA `0x3888ec`
+    // IL `0x0092`/`0x0097`); Abundance closes its own complete L1 pool beside
+    // a Blade (`other_reader` above), so the pair is exact in either order.
     if owner.filter(|_| entropy_owner_gate) == Some(RewardPool::Ironclad)
         && infernal_blades > 0
-        && (jack_shuffles > 0 || generation_potions)
+        && (jack_shuffles > 0 || generation_potions || abundance_shuffles > 0)
     {
         for id in INFERNAL_BLADE_ATTACK_POOL_V109 {
             intern_generated_identity_closure(
@@ -23681,7 +23952,7 @@ mod tests {
             [
                 "call_of_the_void_catalog_closure_is_exact",
                 "entropy_catalog_closure_is_exact",
-                "generated_source_closure_is_exact",
+                "generated_identity_closure_is_exact",
                 "independent_generation_closure_reaches",
                 "intern_generated_identity_potential_closure",
                 "reusable_abundance_closure_is_exact",
@@ -31749,6 +32020,85 @@ mod tests {
             BoundaryRefusal::UnrepresentableValue { field, .. }
                 if field.as_str().eq("physical_state")
         ));
+    }
+
+    /// #4123: an ordinary fight's Goopy `DeckVersion` links round-trip and
+    /// sum the linked copies' Amounts; a link naming a card without GOOPY,
+    /// a uid no pile holds, a shared row, an unsorted list, or a Thieving
+    /// Hopper fight (whose master rows are the links) refuses.
+    #[test]
+    fn goopy_deck_links_round_trip_and_refuse_forged_or_orphaned_links() {
+        let mut linked = fixture();
+        let hand = linked.piles.get_mut("hand").unwrap();
+        hand[2].enchantment = Some(json!(["GOOPY", 1]));
+        hand[4] = hand[2].clone();
+        hand[4].uid = Some(4);
+        linked.piles.get_mut("draw").unwrap()[1].enchantment = Some(json!(["GOOPY", 3]));
+        linked.player.insert("exact_piles".to_owned(), json!(true));
+        linked
+            .player
+            .insert("goopy_deck_links".to_owned(), json!([[2, 4], [6, 0]]));
+        let catalog = HotBoundary::catalog_from_canonical(&linked).unwrap();
+        let hot = HotBoundary::from_canonical(&linked, &catalog).unwrap();
+        assert_eq!(hot.card_states.goopy_deck_links(), &[(2, 4), (6, 0)]);
+        // Uid 4 is GOOPY too but unlinked (a mid-fight copy), so 1 + 3.
+        assert_eq!(goopy_deck_amount_total(&hot, &catalog), Some(4));
+        assert_eq!(HotBoundary::to_canonical(&hot, &catalog), linked);
+
+        let with_links = |links: Value| {
+            let mut document = linked.clone();
+            document.player.insert("goopy_deck_links".to_owned(), links);
+            document
+        };
+        for (links, detail) in [
+            (json!([[3, 4]]), "must name a GOOPY card"),
+            (json!([[42, 4]]), "exactly one live card"),
+            (
+                json!([[2, 0], [6, 0]]),
+                "share one uid or one DeckVersion row",
+            ),
+            (json!([[6, 0], [2, 4]]), "strictly ascending"),
+            (json!([[2, 4, 1]]), "expected a list of [uid, deck_row]"),
+        ] {
+            let refusal = refuse(&with_links(links.clone()));
+            assert!(
+                matches!(
+                    &refusal,
+                    BoundaryRefusal::UnrepresentableValue { field, detail: got, .. }
+                        if field.as_str().eq("goopy_deck_links") && got.contains(detail)
+                ),
+                "{links}: {refusal}"
+            );
+        }
+        let mut empty = linked.clone();
+        empty
+            .player
+            .insert("goopy_deck_links".to_owned(), json!([]));
+        assert!(matches!(
+            refuse(&empty),
+            BoundaryRefusal::NonCanonicalDefault { field, .. } if field.as_str().eq("goopy_deck_links")
+        ));
+
+        let mut hopper = thieving_hopper_document();
+        hopper
+            .player
+            .insert("goopy_deck_links".to_owned(), json!([[0, 0]]));
+        assert!(matches!(
+            refuse(&hopper),
+            BoundaryRefusal::UnrepresentableValue { field, detail, .. }
+                if field.as_str().eq("goopy_deck_links") && detail.contains("Thieving Hopper")
+        ));
+
+        // A Hopper fight's run-deck objects are its master rows.
+        let mut goopy = card("DEFEND_IRONCLAD", 0);
+        goopy.enchantment = Some(json!(["GOOPY", 2]));
+        let mut master = thieving_hopper_document_with_deck(vec![goopy], Vec::new());
+        master.player.get_mut("hopper_master_deck").unwrap()[0][1] =
+            json!(["DEFEND_IRONCLAD", 0, ["GOOPY", 2]]);
+        let catalog = HotBoundary::catalog_from_canonical(&master).unwrap();
+        let hot = HotBoundary::from_canonical(&master, &catalog).unwrap();
+        assert!(hot.card_states.goopy_deck_links().is_empty());
+        assert_eq!(goopy_deck_amount_total(&hot, &catalog), Some(2));
     }
 
     #[test]
@@ -41149,5 +41499,72 @@ mod issue3660_session_bookkeeping_tests {
             HotBoundary::try_to_canonical(&both_state, &both_catalog).unwrap(),
             both
         );
+    }
+}
+
+#[cfg(test)]
+mod issue4080_history_course_identity_tests {
+    //! #4080: History Course's remembered Attack names the card as it was
+    //! played, which no pile need hold any more, and the projected document
+    //! still loads.
+    use super::*;
+    use serde_json::json;
+
+    fn load(document: &CanonicalStateV2) -> Result<(Catalog, HotState), BoundaryRefusal> {
+        let catalog = HotBoundary::catalog_from_canonical(document)?;
+        let state = HotBoundary::from_canonical(document, &catalog)?;
+        Ok((catalog, state))
+    }
+
+    /// The Toadpole root holding History Course, its only Bash (uid 8)
+    /// upgraded since it was played, and `field` remembering it at L0.
+    fn upgraded_since_remembered(field: &str) -> CanonicalStateV2 {
+        let mut document: CanonicalStateV2 = serde_json::from_str(include_str!(
+            "../fixtures/canonical_state_v2_ironclad_toadpoles.json"
+        ))
+        .unwrap();
+        document.player.insert(
+            "relics_entering".to_owned(),
+            json!(["RELIC.BURNING_BLOOD", "RELIC.HISTORY_COURSE"]),
+        );
+        document
+            .player
+            .insert("history_course".to_owned(), json!(true));
+        let draw = document.piles.get_mut("draw").unwrap();
+        let bash = draw.iter_mut().find(|card| card.uid == Some(8)).unwrap();
+        assert_eq!(bash.id, "BASH");
+        bash.upgrade = 1;
+        document
+            .player
+            .insert(field.to_owned(), json!([8, ["BASH", 0]]));
+        document
+    }
+
+    #[test]
+    fn a_remembered_identity_no_pile_holds_round_trips_and_admits() {
+        let bash_l0 = CardIdentity {
+            id: CardId::Bash,
+            upgrade: 0,
+            enchantment: None,
+        };
+        for field in [
+            "history_course_attack_current_turn",
+            "history_course_attack_previous_turn",
+        ] {
+            let document = upgraded_since_remembered(field);
+            let (catalog, state) = load(&document)
+                .unwrap_or_else(|refusal| panic!("{field} does not load: {refusal:?}"));
+            assert!(catalog.is_reachable(bash_l0), "{field}");
+            assert_eq!(
+                HotBoundary::to_canonical(&state, &catalog),
+                document,
+                "{field}"
+            );
+            assert_eq!(
+                crate::engine::admission::admit(&document, &state, &catalog),
+                Ok(()),
+                "{field}"
+            );
+        }
     }
 }

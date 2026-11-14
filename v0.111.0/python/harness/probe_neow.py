@@ -109,6 +109,20 @@ def boot():
             pass
 
 
+def _ascension_manager(ascension):
+    """AscensionManager(int) up to v0.111.0; v0.113.0's constructor also
+    takes the GameMode, so bind each parameter by its type."""
+    am_t = find("AscensionManager")
+    by_type = {"System.Int32": Int32(ascension),
+               "MegaCrit.Sts2.Core.Runs.GameMode":
+                   Enum.Parse(find("GameMode"), "Standard")}
+    for ctor in am_t.GetConstructors(ALL):
+        types = [str(p.ParameterType) for p in ctor.GetParameters()]
+        if types and all(t in by_type for t in types):
+            return ctor.Invoke(Array[Object]([by_type[t] for t in types]))
+    raise RuntimeError("no AscensionManager constructor this probe can bind")
+
+
 def probe(seed_string, *, ascension=10, character="Ironclad",
           epochs=FULL_EPOCHS, number_of_runs=551):
     ModelDb = asm.GetType("MegaCrit.Sts2.Core.Models.ModelDb")
@@ -128,20 +142,26 @@ def probe(seed_string, *, ascension=10, character="Ironclad",
     RunState_t = find("RunState")
     cft = [m for m in RunState_t.GetMethods(ALL)
            if str(m.Name) == "CreateForTest"][0]
-    run = cft.Invoke(None, Array[Object]([
-        glist(Player_t, [player]),
-        glist(find("ActModel"), [call_static(ModelDb, "Get",
-                                             find("Underdocks"))]),
-        glist(find("ModifierModel"), []),
-        Enum.Parse(find("GameMode"), "Standard"), Int32(ascension),
-        String(seed_string)]))
+    # Bind by parameter name: v0.113.0 inserted `bool isCustomGame` between
+    # gameMode and ascensionLevel, so a positional list only fits one build.
+    by_name = {
+        "players": glist(Player_t, [player]),
+        "acts": glist(find("ActModel"), [call_static(ModelDb, "Get",
+                                                     find("Underdocks"))]),
+        "modifiers": glist(find("ModifierModel"), []),
+        "gameMode": Enum.Parse(find("GameMode"), "Standard"),
+        "isCustomGame": System.Boolean(False),
+        "ascensionLevel": Int32(ascension),
+        "seed": String(seed_string),
+    }
+    run = cft.Invoke(None, Array[Object](
+        [by_name[str(p.Name)] for p in cft.GetParameters()]))
 
     RM = find("RunManager")
     rmi = call_static(RM, "get_Instance")
     meth(RM, "set_State", 1).Invoke(rmi, Array[Object]([run]))
     meth(RM, "set_AscensionManager", 1).Invoke(rmi, Array[Object]([
-        Activator.CreateInstance(find("AscensionManager"),
-                                 Array[Object]([Int32(ascension)]))]))
+        _ascension_manager(ascension)]))
 
     Neow_t = find("Neow")
     neow = call(call_static(ModelDb, "Get", Neow_t), "MutableClone")
@@ -190,9 +210,17 @@ def probe(seed_string, *, ascension=10, character="Ironclad",
 
 
 def main():
-    seeds = sys.argv[1:] or list(DEFAULT_SEEDS)
+    # `--with-epoch NAME` (repeatable) adds an epoch to FULL_EPOCHS, e.g.
+    # FOOL1_EPOCH on v0.113.0, whose sixth character gates Kaleidoscope.
+    args = sys.argv[1:]
+    extra = []
+    while "--with-epoch" in args:
+        i = args.index("--with-epoch")
+        extra.append(args[i + 1])
+        del args[i:i + 2]
+    seeds = args or list(DEFAULT_SEEDS)
     boot()
-    records = [probe(s) for s in seeds]
+    records = [probe(s, epochs=FULL_EPOCHS + tuple(extra)) for s in seeds]
     print(json.dumps(records, indent=2))
 
 

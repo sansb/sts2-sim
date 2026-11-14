@@ -55,12 +55,15 @@ mod fixture_tests;
 pub mod modifiers;
 pub mod node;
 pub mod opening;
+pub mod post_fight;
 pub mod props;
 pub mod provenance;
 pub mod refusal;
 pub mod relics;
 pub mod save;
+pub mod unknown_room;
 pub mod unlocks;
+pub mod without;
 
 use serde_json::Value;
 
@@ -68,6 +71,7 @@ use crate::catalog::GameBuild;
 use crate::entry::document::EntryDocument;
 use crate::entry::refusal::EntryRefusal;
 use crate::entry::save::SerializedRun;
+use crate::entry::without::Omission;
 
 /// The bytes a fight root is built from.
 ///
@@ -135,7 +139,7 @@ impl EntryOutcome {
 /// The one public entry point: save bytes in, entry document or typed refusal
 /// out.
 pub fn build(request: &EntryRequest<'_>) -> EntryOutcome {
-    match build_document(request) {
+    match build_document(request, None) {
         Ok(document) => EntryOutcome::Built(Box::new(document)),
         Err(refusal) => EntryOutcome::Refused(refusal),
     }
@@ -287,7 +291,7 @@ pub fn build_root(
     request: &EntryRequest<'_>,
     mcr_first_checksum: Option<&opening::mcr::McrOpeningChecksum>,
 ) -> RootOutcome {
-    match build_document(request) {
+    match build_document(request, None) {
         Ok(document) => root_from_document(document, mcr_first_checksum),
         Err(refusal) => RootOutcome::Refused(refusal),
     }
@@ -314,10 +318,30 @@ pub fn build_root_with(
     request: &EntryRequest<'_>,
     options: &opening::OpeningOptions<'_>,
 ) -> RootOutcome {
-    match build_document(request) {
+    match build_document(request, None) {
         Ok(document) => root_from_document_with(document, options),
         Err(refusal) => RootOutcome::Refused(refusal),
     }
+}
+
+/// [`build_root_with`] with one relic or deck card left out of the entry
+/// facts before the opening runs (#1139): a leave-one-out root, whose rules
+/// are [`without`]'s.
+pub fn build_root_without(
+    request: &EntryRequest<'_>,
+    options: &opening::OpeningOptions<'_>,
+    omission: &Omission,
+) -> RootOutcome {
+    match build_document(request, Some(omission)) {
+        Ok(document) => root_from_document_with(document, options),
+        Err(refusal) => RootOutcome::Refused(refusal),
+    }
+}
+
+/// The entry facts [`build_root_with`] opens, unopened: for a caller that
+/// varies them before each opening (#4066, [`crate::deck_output`]).
+pub fn entry_document(request: &EntryRequest<'_>) -> Result<EntryDocument, EntryRefusal> {
+    build_document(request, None)
 }
 
 /// [`root_from_document`] under explicit [`opening::OpeningOptions`] (#3392).
@@ -331,7 +355,10 @@ pub fn root_from_document_with(
     }
 }
 
-fn build_document(request: &EntryRequest<'_>) -> Result<EntryDocument, EntryRefusal> {
+fn build_document(
+    request: &EntryRequest<'_>,
+    omission: Option<&Omission>,
+) -> Result<EntryDocument, EntryRefusal> {
     let run = request.input.parse()?;
     let player = run.single_player()?;
 
@@ -340,12 +367,19 @@ fn build_document(request: &EntryRequest<'_>) -> Result<EntryDocument, EntryRefu
         Some(_) => None,
         None => node::node_type(&run)?,
     };
-    let kind: Option<String> = request
+    let mut kind: Option<String> = request
         .node_type
         .map(str::to_string)
         .or(derived_kind.clone());
     let encounter_id = match request.encounter_id {
         Some(id) => id.to_string(),
+        // A `?` point: the save predates its roll, which is decided from the
+        // save itself, and the fight is rooted as the room it rolls.
+        None if kind.as_deref() == Some("unknown") => {
+            let fight = unknown_room::fight(&run)?;
+            kind = Some(fight.node_type.to_string());
+            fight.encounter_id
+        }
         None => {
             let kind = kind.clone().ok_or(EntryRefusal::NoEncounterForNode {
                 node_type: "<no saved map>".to_string(),
@@ -354,8 +388,8 @@ fn build_document(request: &EntryRequest<'_>) -> Result<EntryDocument, EntryRefu
         }
     };
 
-    let deck_entering = deck::deck_entering(player)?;
-    let relic_entry = relics::relic_entry(&run, player)?;
+    let mut deck_entering = deck::deck_entering(player)?;
+    let mut relic_entry = relics::relic_entry(&run, player)?;
     let belt = belt::belt(player)?;
     let streams = counters::run_streams(&run)?;
     let hp_saved = require(player.current_hp, "player", "current_hp")?;
@@ -382,6 +416,27 @@ fn build_document(request: &EntryRequest<'_>) -> Result<EntryDocument, EntryRefu
             max_hp: max_hp_entering,
         },
     )?;
+    if let Some(omission) = omission {
+        omission.apply(&mut deck_entering, &mut relic_entry)?;
+        // The item's effect before an event-started fight is not the question
+        // a leave-one-out root answers (`without`): refuse when it reaches the
+        // entering HP rather than answer a different one.
+        let without = event_combat::hp_entering(
+            &encounter_id,
+            &event_combat::EventRootFacts {
+                relics: &relic_entry.relics_entering,
+                deck: &deck_entering,
+                modifiers: &modifiers,
+                hp: hp_saved,
+                max_hp: max_hp_entering,
+            },
+        );
+        if without.as_ref().ok() != Some(&hp_entering) {
+            return Err(EntryRefusal::OmissionReachesEventEntry {
+                item: omission.label(),
+            });
+        }
+    }
 
     Ok(EntryDocument {
         game_build: request.game_build,

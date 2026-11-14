@@ -6797,6 +6797,229 @@ mod tests {
         );
     }
 
+    /// #4077: Feed reads its Max HP after its attack (`Feed/<OnPlay>d__9`
+    /// RVA `0x39d834` IL_0184-IL_018e, after the attack's result at IL_0115).
+    /// A dampened Feed+ that kills Magi Knight with a Knight alive is restored
+    /// inside the attack and pays Feed+'s 4. Killing Flail Knight instead
+    /// leaves Dampen live, and a Feed that was never upgraded has no row, so
+    /// both pay the played 3. Witnessed live on 2026-11-07 (floor-45 Knights):
+    /// the game went 187 -> 191 max HP where the engine said 190.
+    #[test]
+    fn feed_reward_after_dampen_restore_reads_the_upgraded_max_hp() {
+        let mut builder = CatalogBuilder::new();
+        builder.intern_magi_dampen_smoke_foundation().unwrap();
+        let (l0, l1) = builder
+            .intern_dampen_card_pair(CardIdentity {
+                id: CardId::Feed,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .unwrap();
+        let catalog = builder.build();
+        let card = |uid, atom| HotCard {
+            uid,
+            atom,
+            flags: CARD_FLAG_DEFAULT_PHYSICAL_STATE,
+        };
+        // (played uid, target, expected max HP, Dampen still live, played atom after)
+        let cases = [
+            (0, 2, 84, false, l1),
+            (0, 0, 83, true, l0),
+            (3, 2, 83, false, l0),
+        ];
+        for (uid, target, max_hp, dampen_live, after) in cases {
+            let mut state = HotState::at_defaults();
+            state.hp = 80;
+            state.max_hp = 80;
+            state.energy = 3;
+            state.player_phase = crate::engine::admission::PHASE_ORDINARY_ACTIONS;
+            state.exact_piles = true;
+            state.next_card_uid = 9;
+            state
+                .piles
+                .get_mut(PileId::Hand)
+                .make_mut()
+                .extend([card(0, l1), card(3, l0)]);
+            let mut flail = HotMonster::new(MonsterKind::FlailKnight, 108);
+            flail.max_hp = 108;
+            assert!(flail.random_ai.set_next(Some(0)));
+            assert!(flail.random_ai.set_log(&[2, 0]));
+            let mut spectral = HotMonster::new(MonsterKind::SpectralKnight, 0);
+            spectral.max_hp = 97;
+            spectral.slot = 1;
+            spectral.uid = 1;
+            assert!(spectral.random_ai.set_next(Some(1)));
+            assert!(spectral.random_ai.set_log(&[0, 1]));
+            let mut magi = HotMonster::new(MonsterKind::MagiKnight, 89);
+            magi.max_hp = 89;
+            magi.slot = 2;
+            magi.uid = 2;
+            magi.loop_pos = 1;
+            state.monsters_mut().extend([flail, spectral, magi]);
+            apply_dampen_power(&mut state, &catalog, 2).unwrap();
+            assert_eq!(state.piles.get(PileId::Hand).as_slice()[0].atom, l0);
+            state.monsters_mut()[target].hp = 1;
+
+            let played = crate::engine::apply_action(
+                &state,
+                &catalog,
+                &crate::engine::Action::Play {
+                    uid,
+                    target: Some(u8::try_from(target).unwrap()),
+                    selection: crate::engine::SelectionRef::NONE,
+                },
+            )
+            .unwrap_or_else(|error| panic!("uid={uid} target={target}: {error:?}"))
+            .state;
+
+            assert!(played.monsters[target].hp <= 0, "uid={uid} target={target}");
+            assert_eq!(played.max_hp, max_hp, "uid={uid} target={target}");
+            assert_eq!(played.hp, max_hp, "uid={uid} target={target}");
+            assert_eq!(
+                played.card_states.dampen().is_some(),
+                dampen_live,
+                "uid={uid} target={target}"
+            );
+            let feed = PileId::ALL
+                .into_iter()
+                .flat_map(|pile| played.piles.get(pile).as_slice().iter().copied())
+                .find(|card| card.uid == uid)
+                .unwrap();
+            assert_eq!(feed.atom, after, "uid={uid} target={target}");
+        }
+    }
+
+    /// #4081: Second Wind reads its Block afresh for every gain
+    /// (`SecondWind/<OnPlay>d__7` RVA `0x3b9174` IL_013a-IL_0157), so when a
+    /// Juggernaut hit from the first gain kills Magi Knight with a Knight
+    /// alive, Dampen's restore re-upgrades the dampened Second Wind and the
+    /// second gain is the L1 card's 7, not the played L0's 5. One arm per gain
+    /// path: no exhaust listener (the inline loop), and Dark Embrace live (the
+    /// gain issued from the resumed exhaust continuation).
+    #[test]
+    fn second_wind_gain_after_dampen_restore_reads_the_upgraded_block() {
+        for dark_embrace in [false, true] {
+            let mut builder = CatalogBuilder::new();
+            builder.intern_magi_dampen_smoke_foundation().unwrap();
+            let (l0, l1) = builder
+                .intern_dampen_card_pair(CardIdentity {
+                    id: CardId::SecondWind,
+                    upgrade: 0,
+                    enchantment: None,
+                })
+                .unwrap();
+            let defend = CardIdentity {
+                id: CardId::DefendIronclad,
+                upgrade: 0,
+                enchantment: None,
+            };
+            builder.intern_reachable(defend).unwrap();
+            builder.mark_live_dark_embrace_reachable();
+            let catalog = builder.build();
+            let card = |uid, atom| HotCard {
+                uid,
+                atom,
+                flags: CARD_FLAG_DEFAULT_PHYSICAL_STATE,
+            };
+            let defend = catalog.atom(&defend).unwrap();
+            let mut state = HotState::at_defaults();
+            state.hp = 80;
+            state.max_hp = 80;
+            state.energy = 3;
+            state.player_phase = crate::engine::admission::PHASE_ORDINARY_ACTIONS;
+            state.exact_piles = true;
+            state.next_card_uid = 9;
+            state.piles.get_mut(PileId::Hand).make_mut().extend([
+                card(0, l1),
+                card(5, defend),
+                card(6, defend),
+            ]);
+            state
+                .piles
+                .get_mut(PileId::Draw)
+                .make_mut()
+                .extend([card(7, defend), card(8, defend)]);
+            let mut flail = HotMonster::new(MonsterKind::FlailKnight, 108);
+            flail.max_hp = 108;
+            assert!(flail.random_ai.set_next(Some(0)));
+            assert!(flail.random_ai.set_log(&[2, 0]));
+            // Spectral Knight is already dead, so no Hex is in play.
+            let mut spectral = HotMonster::new(MonsterKind::SpectralKnight, 0);
+            spectral.max_hp = 97;
+            spectral.slot = 1;
+            spectral.uid = 1;
+            assert!(spectral.random_ai.set_next(Some(1)));
+            assert!(spectral.random_ai.set_log(&[0, 1]));
+            let mut magi = HotMonster::new(MonsterKind::MagiKnight, 89);
+            magi.max_hp = 89;
+            magi.slot = 2;
+            magi.uid = 2;
+            magi.loop_pos = 1;
+            state.monsters_mut().extend([flail, spectral, magi]);
+            apply_dampen_power(&mut state, &catalog, 2).unwrap();
+            assert_eq!(state.piles.get(PileId::Hand).as_slice()[0].atom, l0);
+            state.monsters_mut()[2].hp = 1;
+            state.powers.set(PowerId::Juggernaut, SlotWire::Int, 1);
+            assert!(
+                state
+                    .fanouts
+                    .set_after_block_gained_order(&[PowerId::Juggernaut])
+            );
+            if dark_embrace {
+                state.powers.set(PowerId::DarkEmbrace, SlotWire::Int, 1);
+                crate::engine::turn::hydrate_after_side_turn_end_power_order_for_test(&mut state);
+                assert!(
+                    state
+                        .fanouts
+                        .set_after_card_exhausted_order(&[PowerId::DarkEmbrace])
+                );
+            }
+            // This Targets state rolls Magi Knight, not Flail Knight, for the
+            // first hit.
+            state.rng.set(
+                RngStream::Targets,
+                RngStreamState {
+                    words: [
+                        0x94D0_49BB_1331_11EB,
+                        0x2545_F491_4F6C_DD1D,
+                        0x9E37_79B9_7F4A_7C15,
+                        0xBF58_476D_1CE4_E5B9,
+                    ],
+                    counter: 0,
+                },
+            );
+
+            let played = crate::engine::apply_action(
+                &state,
+                &catalog,
+                &crate::engine::Action::Play {
+                    uid: 0,
+                    target: None,
+                    selection: crate::engine::SelectionRef::NONE,
+                },
+            )
+            .unwrap_or_else(|error| panic!("dark_embrace={dark_embrace}: {error:?}"))
+            .state;
+
+            assert!(played.pending.is_none(), "dark_embrace={dark_embrace}");
+            assert!(played.monsters[2].hp <= 0, "dark_embrace={dark_embrace}");
+            assert!(played.card_states.dampen().is_none());
+            // The second Juggernaut hit found Magi already dead.
+            assert_eq!(played.monsters[0].hp, 107, "dark_embrace={dark_embrace}");
+            assert_eq!(played.block, 5 + 7, "dark_embrace={dark_embrace}");
+            assert_eq!(
+                played.history.owner_cards_exhausted_combat, 2,
+                "dark_embrace={dark_embrace}"
+            );
+            let second_wind = PileId::ALL
+                .into_iter()
+                .flat_map(|pile| played.piles.get(pile).as_slice().iter().copied())
+                .find(|card| card.uid == 0)
+                .unwrap();
+            assert_eq!(second_wind.atom, l1, "dark_embrace={dark_embrace}");
+        }
+    }
+
     /// The ending no-op still preflights every tracked row: a malformed
     /// snapshot refuses by name and writes nothing.
     #[test]

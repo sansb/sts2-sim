@@ -673,6 +673,10 @@ pub(crate) fn exhaust_nonattacks_block(ctx: &mut StepCtx<'_>) -> Result<(), Engi
 /// an exhaust listener that ends the combat stops the walk before the next card
 /// leaves Hand: the shared IsOverOrEnding projection, not `history.over`
 /// (#3515).
+///
+/// `block` is the play-time amount the suspended continuation records (its
+/// resume validator compares it with the played spec). Each gain instead reads
+/// [`second_wind_live_block`].
 fn continue_second_wind(
     state: &mut crate::hot::HotState,
     catalog: &Catalog,
@@ -682,15 +686,6 @@ fn continue_second_wind(
     remaining: &[u32],
     events: &mut Vec<crate::engine::Event>,
 ) -> Result<(), EngineRefusal> {
-    let (_, source_index) = crate::engine::play::unique_live_card_location(state, source_uid)?
-        .ok_or(EngineRefusal::ContinuationNotModeled)?;
-    let source_pile = crate::engine::play::unique_live_card_location(state, source_uid)?
-        .ok_or(EngineRefusal::ContinuationNotModeled)?
-        .0;
-    let source = state.piles.get(source_pile).as_slice()[source_index];
-    let spec = catalog
-        .spec(source.atom)
-        .ok_or(EngineRefusal::UnknownAtom(source.atom))?;
     for (cursor, uid) in remaining.iter().copied().enumerate() {
         // The next Exhaust command is gated (IsOverOrEnding).
         if crate::engine::damage::damage_combat_is_ending(state) {
@@ -731,10 +726,49 @@ fn continue_second_wind(
         if state.history.over {
             break;
         }
-        gain_powered_card_block(state, catalog, spec, i64::from(block), events)?;
+        let (spec, live_block) = second_wind_live_block(state, catalog, source_uid)?;
+        gain_powered_card_block(state, catalog, spec, live_block, events)?;
         fire_hook(catalog, HookEvent::AfterBlockGained, state, events)?;
     }
     Ok(())
+}
+
+/// The live Second Wind's spec and the block its next gain grants.
+///
+/// `SecondWind/<OnPlay>d__7::MoveNext` (RVA `0x3b9174`) reads
+/// `this.DynamicVars.Block` afresh for every `CreatureCmd.GainBlock`
+/// (IL_013a-IL_0157), after that card's awaited `CardCmd.Exhaust`
+/// (IL_00dc-IL_0134). An upgrade that lands mid-loop therefore changes the
+/// later gains. The observed case (#4081): a Juggernaut hit from one gain kills
+/// Magi Knight, the last Dampen caster; `DampenPower/<AfterDeath>d__7`
+/// (RVA `0x33871c`, IL_004c-IL_006c) removes the power, and
+/// `DampenPower::AfterRemoved` (RVA `0xa1290`, IL_000c-IL_004d) runs
+/// `CardCmd.Upgrade` on the downgraded Second Wind, so the remaining gains are
+/// the L1 card's 7 rather than the dampened L0's 5 (the same restore Anger's
+/// clone sees, [`super::ironclad_common::anger_exact`]).
+fn second_wind_live_block<'c>(
+    state: &crate::hot::HotState,
+    catalog: &'c Catalog,
+    source_uid: u32,
+) -> Result<(&'c crate::catalog::CardSpec, i64), EngineRefusal> {
+    let (pile, index) = crate::engine::play::unique_live_card_location(state, source_uid)?
+        .ok_or(EngineRefusal::ContinuationNotModeled)?;
+    let source = state.piles.get(pile).as_slice()[index];
+    let spec = catalog
+        .spec(source.atom)
+        .ok_or(EngineRefusal::UnknownAtom(source.atom))?;
+    if spec.identity.id != CardId::SecondWind {
+        return Err(EngineRefusal::MalformedArgs("exhaust_nonattacks_block"));
+    }
+    let step = catalog
+        .steps(spec)
+        .iter()
+        .find(|step| step.kind == StepKind::ExhaustNonattacksBlock)
+        .ok_or(EngineRefusal::MalformedArgs("exhaust_nonattacks_block"))?;
+    match catalog.args(step.args) {
+        [crate::catalog::CompiledArg::I(block)] => Ok((spec, *block)),
+        _ => Err(EngineRefusal::MalformedArgs("exhaust_nonattacks_block")),
+    }
 }
 
 pub(crate) fn resume_second_wind_after_exhaust(
@@ -753,13 +787,8 @@ pub(crate) fn resume_second_wind_after_exhaust(
             .frames
             .replace_top_after_card_exhausted_power(&after_block)
             .ok_or(EngineRefusal::ContinuationNotModeled)?;
-        let (pile, index) = crate::engine::play::unique_live_card_location(state, source_uid)?
-            .ok_or(EngineRefusal::ContinuationNotModeled)?;
-        let source = state.piles.get(pile).as_slice()[index];
-        let spec = catalog
-            .spec(source.atom)
-            .ok_or(EngineRefusal::UnknownAtom(source.atom))?;
-        gain_powered_card_block(state, catalog, spec, i64::from(record.amount), events)?;
+        let (spec, live_block) = second_wind_live_block(state, catalog, source_uid)?;
+        gain_powered_card_block(state, catalog, spec, live_block, events)?;
         fire_hook(catalog, HookEvent::AfterBlockGained, state, events)?;
         if !matches!(
             state.frames.top(),

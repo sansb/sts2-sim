@@ -116,3 +116,22 @@ Archived versions:
   encounter, RNG/relic, Inky, and shared-combat remodels under
   #1215/#1216/#1218/#1222/#1217. Exact v0.111.0 combat is admitted with the
   archive remaining its immutable provenance source.
+- `v0.113.0/` — archived 2026-11-13 (commit 16ac0fe3, built
+  2026-11-12T18:09:24+00:00, main assembly hash -1193471172,
+  `release_info.json` sha256
+  `38601177e63676f664cee1b4c0f619fa105cfd173940f20de7a4ba53bad37671`,
+  `sts2.dll` sha256
+  `d009478a54a9b7c2396924a89618c50f9dcbf1503ee3fdb1e8d4aeee3bd66f24`).
+  Archived by `archive_build.py --archive` from the installed Steam build;
+  the runtime subtree is 206 files and 112,225,121 bytes. No v0.112.x build
+  is archived; if one shipped, it is unrecoverable from an install. The normalized
+  `compare_managed_assemblies.py` scan against v0.111.0 covered TypeDef
+  9,760 -> 10,703, Field 41,712 -> 45,787, MethodDef 51,602 -> 56,255 and parsed RVA
+  bodies 50,816 -> 55,445, with zero parse errors on both assemblies. It
+  classified 704 removed / 1,647 added types, 5,398 removed / 9,473 added
+  fields, 3,717 removed / 8,370 added methods, and 3,710 removed / 8,339
+  added / 3,817 changed normalized bodies, several times the v0.111.0 delta.
+  The added models include a new character (`Fool`) with about 121 cards,
+  17 relics, 3 potions, 2 monsters (`ByrdineMonster`, `Wuppy`), 5 events,
+  41 powers and a new `Models.Dread` namespace. The version-impact triage
+  has not been done yet; nothing is certified or admitted against this build.

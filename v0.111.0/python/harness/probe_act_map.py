@@ -22,7 +22,7 @@ sys.path.insert(0, str(HARNESS))
 import experiment as E  # noqa: E402  (boots CoreCLR via host)
 from experiment import find, generic_list, _method, ALL  # noqa: E402
 from host import call, call_static, prop  # noqa: E402
-from System import Array, Object, Enum, Int32  # noqa: E402
+from System import Array, Object, Enum, Int32, Boolean  # noqa: E402
 
 E._boot_and_init()
 
@@ -68,6 +68,28 @@ RM = find("RunManager")
 SAM = find("StandardActMap")
 cft = [m for m in RunState_t.GetMethods(ALL)
        if str(m.Name) == "CreateForTest"][0]
+
+
+def ascension_manager(ascension):
+    """AscensionManager(level), or (gameMode, level) since v0.113.0."""
+    ctor = [c for c in find("AscensionManager").GetConstructors(ALL)
+            if not c.IsStatic
+            and str(c.GetParameters()[-1].ParameterType.Name) == "Int32"][0]
+    given = {"gameMode": Enum.Parse(find("GameMode"), "Standard"),
+             "level": Int32(int(ascension))}
+    return ctor.Invoke(Array[Object](
+        [given.get(str(p.Name), Int32(int(ascension)))
+         for p in ctor.GetParameters()]))
+
+
+def create_for_test(players, acts, modifiers, game_mode, ascension, seed):
+    """RunState.CreateForTest, by parameter name: v0.113.0 inserted an
+    `isCustomGame` Boolean before `ascensionLevel`."""
+    given = {"players": players, "acts": acts, "modifiers": modifiers,
+             "gameMode": game_mode, "isCustomGame": Boolean(False),
+             "ascensionLevel": Int32(int(ascension)), "seed": seed}
+    return cft.Invoke(None, Array[Object](
+        [given[str(p.Name)] for p in cft.GetParameters()]))
 create_for = [m for m in SAM.GetMethods(ALL)
               if str(m.Name) == "CreateFor"][0]
 ModelDb = E.asm.GetType("MegaCrit.Sts2.Core.Models.ModelDb")
@@ -96,18 +118,13 @@ for seed, act_set, ascension in SEEDS:
     act_models = generic_list(
         find("ActModel"),
         [call_static(ModelDb, "Get", find(a)) for a in acts])
-    run = cft.Invoke(None, Array[Object]([
-        generic_list(Player_t, [player]),
-        act_models,
+    run = create_for_test(
+        generic_list(Player_t, [player]), act_models,
         generic_list(find("ModifierModel")),
-        Enum.Parse(find("GameMode"), "Standard"),
-        Int32(int(ascension)), seed]))
+        Enum.Parse(find("GameMode"), "Standard"), ascension, seed)
     rmi = call_static(RM, "get_Instance")
     _method(RM, "set_State").Invoke(rmi, Array[Object]([run]))
-    am_ctor = [c for c in find("AscensionManager").GetConstructors(ALL)
-               if not c.IsStatic
-               and str(c.GetParameters()[0].ParameterType.Name) == "Int32"][0]
-    am = am_ctor.Invoke(Array[Object]([Int32(int(ascension))]))
+    am = ascension_manager(ascension)
     _method(RM, "set_AscensionManager").Invoke(rmi, Array[Object]([am]))
     for idx in range(3):
         _method(RunState_t, "set_CurrentActIndex").Invoke(

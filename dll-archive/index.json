@@ -77,6 +77,19 @@
         "main_assembly_hash": 1172974615,
         "version": "v0.111.0"
       }
+    },
+    "v0.113.0": {
+      "archived_at": "2026-11-13",
+      "built_at": "2026-11-12T18:09:24+00:00",
+      "commit": "16ac0fe3",
+      "dll_sha256": "d009478a54a9b7c2396924a89618c50f9dcbf1503ee3fdb1e8d4aeee3bd66f24",
+      "release_info": {
+        "branch": "v0.113.0",
+        "commit": "16ac0fe3",
+        "date": "2026-11-12T18:09:24+00:00",
+        "main_assembly_hash": -1193471172,
+        "version": "v0.113.0"
+      }
     }
   },
   "schema": "sts-dll-archive-index/v1"

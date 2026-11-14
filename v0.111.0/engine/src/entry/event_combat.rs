@@ -487,7 +487,7 @@ fn inert_on_event_room(id: &str) -> bool {
 ///   `Hook::ModifyRewards` (IL_0092) and `Hook::AfterModifyingRewards`
 ///   (IL_00ed) even over a custom list.
 ///
-/// Every listener of those six hooks refuses: its effect is either a player
+/// Every other listener of those six hooks refuses: its effect is either a player
 /// choice the pre-event save cannot see (Tiny Mailbox's two `PotionReward`s,
 /// `TryModifyRestSiteHealRewards` `0x9c88a` IL_000e/IL_001a, taken or not on a
 /// rewards screen) or a body nobody ported here.
@@ -501,13 +501,11 @@ fn inert_on_event_room(id: &str) -> bool {
 /// event's or none: `EventRoom::get_RoomType` (`0x58e37`) is `ldc.i4.6`. So
 /// the body returns at the room test with `HasTriggered` untouched, and the
 /// relic's fight is the one the save describes.
-pub const REST_HEAL_LISTENERS: [(&str, &str, &str); 12] = [
-    (
-        "RegalPillow",
-        "RELIC.REGAL_PILLOW",
-        "ModifyRestSiteHealAmount",
-    ),
-    ("RegalPillow", "RELIC.REGAL_PILLOW", "AfterRestSiteHeal"),
+///
+/// Regal Pillow's two overrides, `ModifyRestSiteHealAmount` and
+/// `AfterRestSiteHeal`, are not listed either: [`mimic_rest_site_heal`] ports
+/// both (#4106).
+pub const REST_HEAL_LISTENERS: [(&str, &str, &str); 10] = [
     (
         "StoneHumidifier",
         "RELIC.STONE_HUMIDIFIER",
@@ -672,17 +670,48 @@ pub fn hp_entering(encounter_id: &str, facts: &EventRootFacts<'_>) -> Result<i64
                     hook,
                 });
             }
-            Ok(mimic_rest_site_heal(facts.hp, facts.max_hp))
+            Ok(mimic_rest_site_heal(facts.hp, facts.max_hp, facts.relics))
         }
     }
 }
 
+/// `RegalPillow`'s `Heal` var: `get_CanonicalVars` (`0x9a4d7`) builds
+/// `new HealVar(15m)` (`ldc.i4.s 15` at IL_0001).
+pub const REGAL_PILLOW_HEAL: i64 = 15;
+
 /// `PlayerCmd::MimicRestSiteHeal` with no listener of any hook it reaches
-/// (see [`REST_HEAL_LISTENERS`] for the chain).
+/// (see [`REST_HEAL_LISTENERS`] for the chain) other than Regal Pillow's.
 ///
-/// The amount is `HealRestSiteOption::GetBaseHealAmount` (`0x1154ea`):
-/// `(decimal)MaxHp * new decimal(3, 0, 0, false, 1)` — `0.3m`, exact in
-/// decimal — passed through an empty `ModifyRestSiteHealAmount` walk.
+/// The amount is `HealRestSiteOption::GetHealAmount` (`0x11533a`):
+/// `Hook::ModifyRestSiteHealAmount(runState, creature, GetBaseHealAmount(creature))`
+/// on the player's own creature (IL_0001-IL_0018). `GetBaseHealAmount`
+/// (`0x1154ea`) is `(decimal)MaxHp * new decimal(3, 0, 0, false, 1)` —
+/// `0.3m`, exact in decimal. `Hook::ModifyRestSiteHealAmount` (`0x105d04`)
+/// folds the amount through each `IterateHookListeners(null)` listener's
+/// override (IL_000c-IL_0042), and does nothing after the walk.
+///
+/// The one listener of it a player can hold is
+/// `RegalPillow::ModifyRestSiteHealAmount` (`0x9a4ea`). It returns the amount
+/// unchanged unless the creature's `Player` (IL_0001-IL_000d) or `PetOwner`
+/// (IL_000f-IL_001b) is its owner, and otherwise returns
+/// `amount + DynamicVars.Heal.BaseValue` (IL_001f-IL_0035), that is
+/// [`REGAL_PILLOW_HEAL`]. The creature here is the owner's own, so the
+/// `Player` test passes and the `PetOwner` arm is never reached. Each held
+/// copy is its own listener and adds its own 15; addition commutes, so the
+/// walk's order does not matter. The other override, `Modifiers.NightTerrors`
+/// (`0xc669c`), is a run modifier, which [`hp_entering`] refuses before this
+/// runs.
+///
+/// Regal Pillow's `AfterRestSiteHeal` (`0x9a520`) is display only. For the
+/// owner it calls `RelicModel::Flash` (IL_0011) and `set_Status(0)`
+/// (IL_0018). `Flash` (`0x84709`) only invokes the `Flashed` event, and a
+/// whole-DLL `add_Flashed` scan finds two subscribers for a relic:
+/// `Player::AddRelicInternal`'s `OnRelicFlashed` (`0x117b9c`, `SfxCmd::Play`
+/// and an `NRelicFlashVfx` per creature) and `NRelicInventoryHolder`.
+/// `set_Status` (`0x846c2`) stores `_status` and raises `StatusChanged`, which
+/// only `NRelicInventoryHolder::OnModelChanged` subscribes to. Neither
+/// reaches combat state.
+///
 /// `CreatureCmd::Heal` (`<Heal>d__20` `0x3eb4b0`) hands it to
 /// `Creature::HealInternal` (`0x11d6dc`), which calls
 /// `SetCurrentHpInternal((decimal)CurrentHp + amount)`, and
@@ -693,8 +722,12 @@ pub fn hp_entering(encounter_id: &str, facts: &EventRootFacts<'_>) -> Result<i64
 ///
 /// The `IsEnding`/`!IsPlayer` early return (IL_0041-IL_005f) cannot fire for
 /// the player outside combat.
-pub fn mimic_rest_site_heal(hp: i64, max_hp: i64) -> i64 {
-    (hp + (3 * max_hp) / 10).min(max_hp)
+pub fn mimic_rest_site_heal(hp: i64, max_hp: i64, relics: &[String]) -> i64 {
+    let pillows = relics
+        .iter()
+        .filter(|id| *id == "RELIC.REGAL_PILLOW")
+        .count() as i64;
+    (hp + (3 * max_hp) / 10 + pillows * REGAL_PILLOW_HEAL).min(max_hp)
 }
 
 #[cfg(test)]
@@ -1034,8 +1067,16 @@ mod tests {
                 );
             }
             match REST_HEAL_LISTENERS.iter().find(|(_, rest, _)| *rest == id) {
-                // Eternal Feather's rest-site heal is not reached by the rest.
-                None => assert_eq!(hp_entering(DV, &facts(&relics, &[], &[])), Ok(29), "{id}"),
+                // Eternal Feather's rest-site heal is not reached by the rest;
+                // Regal Pillow's is ported (#4106): 8 + 21 + 15.
+                None => {
+                    let healed = if id == "RELIC.REGAL_PILLOW" { 44 } else { 29 };
+                    assert_eq!(
+                        hp_entering(DV, &facts(&relics, &[], &[])),
+                        Ok(healed),
+                        "{id}"
+                    );
+                }
                 Some((_, _, hook)) => {
                     let refusal = hp_entering(DV, &facts(&relics, &[], &[])).expect_err("refuses");
                     assert_eq!(refusal.class(), "event_combat_listener_not_modeled");
@@ -1044,7 +1085,8 @@ mod tests {
                 }
             }
         }
-        // All thirty together, minus the two rest-heal listeners on DV.
+        // All thirty together, minus the one unported rest-heal listener
+        // (Red Skull) on DV; Regal Pillow stays and adds its 15.
         let all: Vec<String> = EVENT_ROOM_INERT_LISTENERS
             .iter()
             .map(|(_, id, _)| id.to_string())
@@ -1056,8 +1098,8 @@ mod tests {
             .filter(|id| !REST_HEAL_LISTENERS.iter().any(|(_, rest, _)| rest == id))
             .cloned()
             .collect();
-        assert_eq!(off_rest.len(), all.len() - 2);
-        assert_eq!(hp_entering(DV, &facts(&off_rest, &[], &[])), Ok(29));
+        assert_eq!(off_rest.len(), all.len() - 1);
+        assert_eq!(hp_entering(DV, &facts(&off_rest, &[], &[])), Ok(44));
     }
 
     /// The exemption is per relic: an inert listener beside any listener
@@ -1102,10 +1144,38 @@ mod tests {
         // ZU7KKADQBNCR node 10: 8 of 70 opens at 29 natively.
         assert_eq!(hp_entering(DV, &facts(&relics, &[], &[])), Ok(29));
         // 75 * 0.3 = 22.5; `(int)` truncates.
-        assert_eq!(mimic_rest_site_heal(10, 75), 32);
+        assert_eq!(mimic_rest_site_heal(10, 75, &relics), 32);
         // `Math.Min` against MaxHp.
-        assert_eq!(mimic_rest_site_heal(60, 70), 70);
-        assert_eq!(mimic_rest_site_heal(70, 70), 70);
+        assert_eq!(mimic_rest_site_heal(60, 70, &relics), 70);
+        assert_eq!(mimic_rest_site_heal(70, 70, &relics), 70);
+    }
+
+    /// #4106: Regal Pillow adds its 15 to the rest heal before the cap, once
+    /// per held copy, and does nothing to a direct option.
+    #[test]
+    fn regal_pillow_adds_fifteen_to_the_dense_vegetation_heal() {
+        let relics = [
+            "RELIC.BURNING_BLOOD".to_string(),
+            "RELIC.REGAL_PILLOW".to_string(),
+        ];
+        // 8E8LLXE560X5 floor 14: 34 of 80 opened at 73 natively
+        // (34 + 24 + 15).
+        let held = EventRootFacts {
+            hp: 34,
+            max_hp: 80,
+            ..facts(&relics, &[], &[])
+        };
+        assert_eq!(hp_entering(DV, &held), Ok(73));
+        assert_eq!(hp_entering(BW2, &held), Ok(34));
+        // The cap applies to the sum: 60 + 24 + 15 > 80.
+        assert_eq!(mimic_rest_site_heal(60, 80, &relics), 80);
+        // 75 * 0.3 truncates to 22 before the 15 is added.
+        assert_eq!(mimic_rest_site_heal(10, 75, &relics), 47);
+        let two = [
+            "RELIC.REGAL_PILLOW".to_string(),
+            "RELIC.REGAL_PILLOW".to_string(),
+        ];
+        assert_eq!(mimic_rest_site_heal(10, 75, &two), 62);
     }
 
     #[test]

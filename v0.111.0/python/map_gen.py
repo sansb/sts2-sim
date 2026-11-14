@@ -79,6 +79,26 @@ BASE_ROOMS = {
 
 # StandardActMap::.cctor (RVA 0xfc69c)
 _LOWER_RESTRICTED = {REST, ELITE}           # rows 1-5
+
+# v0.113.0 changed four generator rules besides the shuffle (which lives in
+# sts2_rng.Rng.shuffle). Ported from src/mapgen.mjs GENERATOR_RULES, which
+# #4183 certified byte for byte against 84 standard and 48 Spoils Map / Big
+# Game Hunter maps dumped by the headless engine on the v0.113.0 DLL:
+#   rest row   StandardActMap/SpoilsActMap::IsValidForLower + .cctor
+#              (RVA 0x1105d0): `_lowestRowByPointType` lets Rest in from
+#              row 5; Elite stays at 6.
+#   queue      GetNextValidPointType (RVA 0x110398) takes the first valid
+#              type out and keeps the others in order (v0.111.0 rotated).
+#   repair     MapPathPruning::RepairPointType (RVA 0x10cee8) counts only
+#              modifiable rooms, and for a non-Unknown type appends a second
+#              stable-shuffled list of modifiable Unknowns.
+#   bgh counts MapPointTypeCounts::.ctor(ActMap) (RVA 0x10e1e4) counts
+#              Unknown and Rest among modifiable rooms only.
+_V0_113_RULE_BUILDS = frozenset({"v0.113.0"})
+
+
+def _v113_rules(rng: Rng) -> bool:
+    return rng.build in _V0_113_RULE_BUILDS
 _UPPER_RESTRICTED = {REST}                  # rows >= map_length-3
 _PARENT_RESTRICTED = {ELITE, REST, TREASURE, SHOP}
 _CHILD_RESTRICTED = {ELITE, REST, TREASURE, SHOP}
@@ -355,6 +375,11 @@ class GeneratedActMap:
                 break
 
     def _next_valid_type(self, queue: list[int], p: MapPoint) -> int:
+        if _v113_rules(self._rng):
+            for k, t in enumerate(queue):
+                if t in self.counts.ignore_rules or self._is_valid_type(t, p):
+                    return queue.pop(k)
+            return UNASSIGNED
         for _ in range(len(queue)):
             t = queue.pop(0)
             if t in self.counts.ignore_rules:
@@ -367,7 +392,8 @@ class GeneratedActMap:
     def _is_valid_type(self, t: int, p: MapPoint) -> bool:
         if p.row >= self.map_length - 3 and t in _UPPER_RESTRICTED:
             return False
-        if p.row < 6 and t in _LOWER_RESTRICTED:
+        lowest = 5 if (t == REST and _v113_rules(self._rng)) else 6
+        if p.row < lowest and t in _LOWER_RESTRICTED:
             return False
         if t in _PARENT_RESTRICTED and any(
                 x.point_type == t
@@ -558,7 +584,9 @@ class GeneratedActMap:
         return changed
 
     def _repair_point_type(self, t: int, target: int) -> bool:
-        current = sum(1 for p in self._all_points() if p.point_type == t)
+        v113 = _v113_rules(self._rng)
+        current = sum(1 for p in self._all_points()
+                      if p.point_type == t and (not v113 or p.can_be_modified))
         deficit = target - current
         if deficit <= 0:
             return False
@@ -566,6 +594,11 @@ class GeneratedActMap:
         cands = [p for p in self._all_points()
                  if p.point_type == MONSTER and p.can_be_modified]
         stable_shuffle(cands, self._rng, key=lambda p: (p.col, p.row))
+        if v113 and t != UNKNOWN:
+            unknowns = [p for p in self._all_points()
+                        if p.point_type == UNKNOWN and p.can_be_modified]
+            stable_shuffle(unknowns, self._rng, key=lambda p: (p.col, p.row))
+            cands.extend(unknowns)
         for p in cands:
             if deficit == 0:
                 break
@@ -842,8 +875,11 @@ def _bgh_counts(m: GeneratedActMap, ascension: int) -> MapPointTypeCounts:
     """BigGameHunter::ModifyGeneratedMap (RVA 0xc5fb8): counts derived
     from the FIRST-pass map, elites = round(existing elites * 2.5f)
     (half-to-even), elite placement rules ignored."""
-    unknowns = sum(1 for p in m._all_points() if p.point_type == UNKNOWN)
-    rests = sum(1 for p in m._all_points() if p.point_type == REST)
+    modifiable_only = _v113_rules(m._rng)
+    unknowns = sum(1 for p in m._all_points() if p.point_type == UNKNOWN
+                   and (not modifiable_only or p.can_be_modified))
+    rests = sum(1 for p in m._all_points() if p.point_type == REST
+                and (not modifiable_only or p.can_be_modified))
     elites = sum(1 for p in m._all_points() if p.point_type == ELITE)
     c = MapPointTypeCounts(unknowns, rests, ascension)
     c.num_elites = round(elites * 2.5)

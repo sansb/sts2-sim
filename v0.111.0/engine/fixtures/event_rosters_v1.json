@@ -3861,5 +3861,8 @@
   "PUNCH_OFF_EVENT_ENCOUNTER"
  ],
  "schema": "sts-sim-event-roster-pins-v1",
- "synthetic_fights": 56
+ "synthetic_fights": 56,
+ "unpinned_fixtures": [
+  "f18f9a6e2ad13b35"
+ ]
 }

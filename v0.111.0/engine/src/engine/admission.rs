@@ -1899,12 +1899,41 @@ fn non_ash_card_exhaust_step_kind(kind: StepKind) -> bool {
 /// this source-derived Attack closure. The global census test pins generic
 /// power mutators and AutoPost registries; this runtime half additionally
 /// prevents a mutated/replaced reachable row from smuggling a direct writer.
+///
+/// The row-identity conjunct asks for the row the identity is interned from
+/// in this fight ([`spec_carries_fight_row`]), as #3824 did for the Distilled
+/// closure. It used to ask for the `CARD_ROWS` entry, which no Mad Science
+/// spec can carry, so every root that held an Attack-type Tinker Time Mad
+/// Science beside a reachable Stampede and Hellraiser refused here whatever
+/// its rider (#4111: `ZKTF40DQPN9W` floor 45, Attack/Violence). The step
+/// conjunct then reads the variant program that runs. The Attack variants
+/// are exactly riders Sapping (1), Violence (2) and Choking (3)
+/// (`MAD_SCIENCE_VARIANT_ROWS`, `ChooseRiderEffect`'s domain), and none
+/// writes Stampede or Hellraiser (v0.111.0 IL):
+///
+/// * `MadScience/<OnPlay>d__51::MoveNext` RVA `0x3aaf08` dispatches on
+///   `TinkerTimeType` (IL_005b-IL_0065): Attack calls `ExecuteAttack`
+///   (IL_0093), then reads `TinkerTimeRider` (IL_01c5) and calls
+///   `ExecuteRider` (IL_01fc) only for Sapping (1) or Choking..Chaos (3..6),
+///   IL_01cc-IL_01e2. Violence (2) skips it.
+/// * `MadScience/<ExecuteAttack>d__52::MoveNext` RVA `0x3aa530` is one
+///   `DamageCmd.Attack(Damage).WithHitCount(hits).FromCard.Targeting
+///   .Execute` (IL_0052-IL_0086), hits being `ViolenceHits` for Violence
+///   (IL_0027 `beq.s`, IL_0032) and 1 otherwise (IL_0029).
+/// * `MadScience/<ExecuteRider>d__57::MoveNext` RVA `0x3aa9c4` applies
+///   `WeakPower` and `VulnerablePower` (Sapping, IL_0092, IL_011e) and
+///   `StranglePower` (Choking, IL_01af) to the target: no Stampede or
+///   Hellraiser.
+///
+/// Those are the generated variant rows' `Attack`/`Weak`/`Vulnerable`/
+/// `Strangle` steps, so the variant row passes the same step test every
+/// registry row does.
 fn attack_descendants_preserve_stampede_identity(catalog: &Catalog) -> bool {
     catalog
         .reachable_specs()
         .filter(|spec| spec.is_attack)
         .all(|spec| {
-            spec_carries_registry_row(spec)
+            spec_carries_fight_row(catalog, spec)
                 && catalog.steps(spec).iter().all(|step| {
                     !matches!(step.kind, StepKind::Stampede | StepKind::Hellraiser)
                         && !catalog.args(step.args).iter().any(|arg| {
@@ -4215,15 +4244,23 @@ pub fn admit(
     // `damage::misery_roster_can_present_a_recipient` for the IL. (Before
     // this, a lone Terror Eel's Shriek or a lone Bygone Effigy refused here
     // under this label although Misery could never copy either.)
+    //
+    // #4113: only a monster Misery can still read is validated. A
+    // permanently dead one is never its source (`CardModel::IsValidTarget`
+    // `0x7dd80` IL_0027-IL_0030) nor a recipient (`Creature::get_IsHittable`
+    // `0x11d298` IL_0002-IL_000a), and the engine's own corpse keeps
+    // `weak`/`vuln` with an emptied ledger, so validating it refused the
+    // engine's own projection mid-fight. A corpse that can revive still
+    // counts — see `damage::misery_can_ever_read`.
     let misery_reachable = catalog
         .reachable_specs()
         .any(|spec| spec.identity.id == CardId::Misery && card_row_is_admitted(catalog, spec));
     if misery_reachable
         && super::damage::misery_roster_can_present_a_recipient(state)
-        && state
-            .monsters
-            .iter()
-            .any(|monster| super::damage::misery_snapshot(monster).is_err())
+        && state.monsters.iter().any(|monster| {
+            super::damage::misery_can_ever_read(monster)
+                && super::damage::misery_snapshot(monster).is_err()
+        })
     {
         missing.insert(MissingCapability::ArgumentShape(
             "Misery power acquisition order",
@@ -5888,14 +5925,25 @@ pub fn admit(
             )
         })
     });
+    // A live listener that can see the powers the writers below apply. Sword
+    // Sage cannot: `SwordSagePower::AfterPowerAmountChanged` (RVA `0xa902c`)
+    // returns `Task.CompletedTask` unless the changed power `isinst
+    // SwordSagePower` (IL_000c-IL_0019), and none of these writers applies
+    // Sword Sage (only its card's step and a boss move do), so a live Sword
+    // Sage alone leaves their shortcut exact (#4126).
+    let power_listener_observes_writers = state
+        .fanouts
+        .after_power_amount_changed_order()
+        .iter()
+        .any(|&power| power != PowerId::SwordSage);
     if (coordinate_reachable || fade_reachable || blaze_reachable || plot_reachable)
-        && !state.fanouts.after_power_amount_changed_order().is_empty()
+        && power_listener_observes_writers
     {
         missing.insert(MissingCapability::ArgumentShape(
             "ally power application listener order",
         ));
     }
-    if guiding_star_reachable && !state.fanouts.after_power_amount_changed_order().is_empty() {
+    if guiding_star_reachable && power_listener_observes_writers {
         missing.insert(MissingCapability::ArgumentShape(
             "Guiding Star power application listener order",
         ));
@@ -5905,9 +5953,7 @@ pub fn admit(
     // AfterPowerAmountChanged after each application, so any live represented
     // observer makes that shortcut observable even though today's Shroud and
     // Sleight bodies ignore this particular buff.
-    if crimson_mantle_application_reachable
-        && !state.fanouts.after_power_amount_changed_order().is_empty()
-    {
+    if crimson_mantle_application_reachable && power_listener_observes_writers {
         missing.insert(MissingCapability::ArgumentShape(
             "Crimson Mantle power application listener order",
         ));
@@ -5916,9 +5962,7 @@ pub fn admit(
     // native PowerCmd continuation. Any represented observer would see the
     // amount change synchronously, so admission refuses the composition
     // rather than silently skipping Shroud/Sleight callbacks.
-    if exact_local_power_application_reachable
-        && !state.fanouts.after_power_amount_changed_order().is_empty()
-    {
+    if exact_local_power_application_reachable && power_listener_observes_writers {
         missing.insert(MissingCapability::ArgumentShape(
             "exact local power application listener order",
         ));
@@ -7057,11 +7101,29 @@ pub fn admit(
     // same way; the IL and the per-relic proof are at
     // `relic_generation_draw_follows_root`.
     let relic_generation_source = relic_generation_draw_follows_root(state, catalog);
+    // #4139: Abundance is the #3825 shape again, beside a Jack. Its body
+    // draws the live stream once, at play time
+    // (`Abundance/<OnPlay>d__6::MoveNext` RVA `0x3888ec`,
+    // `get_CombatCardGeneration` IL `0x0092`, `GetDistinctForCombat` IL
+    // `0x0097`, before its screen at IL `0x00e8`), and so does Jack's
+    // (`JackOfAllTrades/<OnPlay>d__6::MoveNext` RVA `0x3a7ecc` IL
+    // `0x008f`/`0x0094`). Beside a physical Jack the boundary interns
+    // Abundance's complete L1 Power closure (#3853, `other_reader` in
+    // `boundary::intern_generation_preview`) and, beside an Abundance, Jack's
+    // complete Colorless closure (`jack_shares_generation`). With both
+    // checked complete here, neither draw is a preview, so each mints a known
+    // atom at whatever stream position the other left, in either order. A
+    // pending Abundance screen's offers are frozen in its frame and admit on
+    // the same complete closure, which covers any replay still to draw.
+    let abundance_closure_is_complete = || {
+        state.reward_card_pool.is_some_and(|owner| {
+            crate::boundary::reusable_abundance_closure_is_exact(catalog, owner)
+        })
+    };
     let jack_order_sensitive_source = if jack_closure_is_complete {
         (infernal_blades > 0 && !infernal_blade_closure_is_complete)
             || bundles_of_joy > 0
-            || abundances > 0
-            || abundance_pending
+            || ((abundances > 0 || abundance_pending) && !abundance_closure_is_complete())
             || distractions > 0
             || white_noises > 0
             || metamorphosis_reachable
@@ -7090,9 +7152,12 @@ pub fn admit(
     // prefix, and the card's live draw then mints outside it: a mid-fight
     // `UnknownMintIdentity`. Refuse by name. Infernal Blade is exempt when its
     // whole frozen Attack pool is interned (beside a Jack or a generation
-    // potion), where its own live draw is exact at any position. Bundle of Joy
-    // and Abundance are counted without that exemption, as every other gate
-    // counts them.
+    // potion), where its own live draw is exact at any position. Abundance is
+    // exempt the same way when its complete L1 Power closure is interned,
+    // which the boundary now does beside one of these relics (#4077,
+    // `relic_reads_generation` in `boundary::intern_generation_preview`).
+    // Bundle of Joy is counted without that exemption, as every other gate
+    // counts it.
     if relic_generation_source {
         if infernal_blades > 0 && !infernal_blade_closure_is_complete {
             missing.insert(MissingCapability::ArgumentShape(
@@ -7104,7 +7169,7 @@ pub fn admit(
                 "bundle of joy generation ordering",
             ));
         }
-        if abundances > 0 || abundance_pending {
+        if (abundances > 0 || abundance_pending) && !abundance_closure_is_complete() {
             missing.insert(MissingCapability::ArgumentShape(
                 "abundance generation ordering",
             ));
@@ -7214,11 +7279,6 @@ pub fn admit(
     // offers are frozen in its frame; it is admitted here only on the same
     // complete closure, which covers any replay or physical copy still to
     // draw, and refuses as before without one.
-    let abundance_closure_is_complete = || {
-        state.reward_card_pool.is_some_and(|owner| {
-            crate::boundary::reusable_abundance_closure_is_exact(catalog, owner)
-        })
-    };
     let white_noise_order_sensitive_source = if white_noise_closure_is_complete {
         (infernal_blades > 0 && !infernal_blade_closure_is_complete)
             || (jacks > 0 && !jack_closure_is_complete)
@@ -7693,8 +7753,19 @@ pub fn admit(
             ));
         }
     }
+    // #4077: beside an Infernal Blade, the boundary interns the Blade's whole
+    // frozen Attack pool and Abundance's complete L1 Power closure. Both draw
+    // the live stream once, at play time (`InfernalBlade/<OnPlay>d__3::
+    // MoveNext` RVA `0x3a7164` IL `0x008b`/`0x0090`; `Abundance/<OnPlay>d__6::
+    // MoveNext` RVA `0x3888ec` IL `0x0092`/`0x0097`), so over complete pools
+    // each mints a known atom wherever the other left the stream, in either
+    // order: #4139's Jack and Abundance argument. Bundle of Joy and Manifest
+    // Authority still hold seeded Colorless prefixes and still refuse.
     if (abundances > 0 || abundance_pending)
-        && (infernal_blades > 0 || bundles_of_joy > 0 || manifest_authorities > 0)
+        && ((infernal_blades > 0
+            && !(infernal_blade_closure_is_complete && abundance_closure_is_complete()))
+            || bundles_of_joy > 0
+            || manifest_authorities > 0)
     {
         missing.insert(MissingCapability::ArgumentShape(
             "abundance generation ordering",
@@ -9987,10 +10058,24 @@ pub fn admit(
             "Ivory Tile + Lost Wisp AfterCardPlayed order",
         ));
     }
+    // #4136: a vouched inventory runs Game Piece and Lost Wisp in their
+    // recorded order, so the pair refuses on an unvouched one only. v0.111.0
+    // (DLL 9cb4f1ad): both listeners gate on the owner, `IsInProgress` and
+    // `Type == Power` (`GamePiece/<AfterCardPlayed>d__6` RVA `0x325930`
+    // IL_0020-IL_0061; `LostWisp/<AfterCardPlayed>d__4` RVA `0x329e14`
+    // IL_0020-IL_0061), then await one command: `CardPileCmd::Draw`
+    // (IL_0089) or `CreatureCmd::Damage(HittableEnemies, ..)` (IL_00b2).
+    // `Hook/<AfterCardPlayed>d__16` (RVA `0x3ccbf4`) awaits each relic in
+    // `Player.Relics` order, which `relics::after_card_played_hand` walks.
+    // The pair does not commute: the AoE can end the combat before the
+    // draw's `IsInProgress` test, and a Strike that Hellraiser plays out of
+    // the draw rolls among the targets the AoE leaves (native traces
+    // `wisp_piece_first` and `wisp_wisp_first`). A park inside the draw is
+    // receipt-owned (`draw::game_piece_draw`), so Lost Wisp after it replays
+    // with the answer. Ivory Tile keeps the wall in every inventory.
     if hooks.owns(RelicId::RelicGamePiece)
-        && [RelicId::RelicIvoryTile, RelicId::RelicLostWisp]
-            .into_iter()
-            .any(|peer| hooks.owns(peer))
+        && (hooks.owns(RelicId::RelicIvoryTile)
+            || (hooks.owns(RelicId::RelicLostWisp) && !hooks.dispatch_ordered()))
     {
         missing.insert(MissingCapability::ArgumentShape(
             "Game Piece AfterCardPlayed acquisition order",
@@ -10045,12 +10130,20 @@ pub fn admit(
             "Jeweled Mask BeforeHandDraw acquisition order",
         ));
     }
-    if hooks.owns(RelicId::RelicCharonsAshes) && hooks.owns(RelicId::RelicForgottenSoul) {
+    // #4077: the `AfterCardExhausted` relic bodies run in the recorded order
+    // of a vouched inventory (`relics::after_card_exhausted`), so these two
+    // order refusals stand for an unvouched one only, as the
+    // `AfterPlayerTurnStart` and `BeforeHandDraw` ones above do.
+    if !hooks.dispatch_ordered()
+        && hooks.owns(RelicId::RelicCharonsAshes)
+        && hooks.owns(RelicId::RelicForgottenSoul)
+    {
         missing.insert(MissingCapability::ArgumentShape(
             "Charon's Ashes and Forgotten Soul exhaust order",
         ));
     }
-    if hooks.owns(RelicId::RelicBurningSticks)
+    if !hooks.dispatch_ordered()
+        && hooks.owns(RelicId::RelicBurningSticks)
         && (hooks.owns(RelicId::RelicCharonsAshes) || hooks.owns(RelicId::RelicForgottenSoul))
     {
         missing.insert(MissingCapability::ArgumentShape(
@@ -12947,23 +13040,28 @@ fn discovery_cardplay_obligation_is_live(
 /// So each held level is probed at its own root. Every held level must close:
 /// a generated Discovery+0 atom still demands the L0 closure. A catalog that
 /// holds no Discovery atom (a pending-only root) keeps the old L0 probe.
+///
+/// #3877: "held" is every REACHABLE Discovery atom, enchanted or not, probed
+/// at its own identity. An Imbued Discovery+1 (`082J782KPUED` floors 44-48,
+/// beside Infernal Blade+1) is no unenchanted atom, so before this the gate
+/// fell back to the L0 probe and refused on the missing Discovery+0 root
+/// alone. The enchantment changes nothing the draw reaches; the IL is cited on
+/// [`crate::boundary::discovery_identity_catalog_closure_is_exact`]. An atom
+/// the catalog holds only as unreachable (exhausted, with nothing to return
+/// it) never draws, and its probe would demand that it be reachable, so it is
+/// not held; every level shares the one owner-pool closure a reachable atom's
+/// probe already demands.
 fn discovery_ordering_closure_is_exact(catalog: &Catalog, owner: RewardPool) -> bool {
-    let held: Vec<u8> = (0..=1)
-        .filter(|upgrade| {
-            catalog
-                .atom(&CardIdentity {
-                    id: CardId::Discovery,
-                    upgrade: *upgrade,
-                    enchantment: None,
-                })
-                .is_some()
-        })
+    let held: Vec<CardIdentity> = catalog
+        .reachable_specs()
+        .map(|spec| spec.identity)
+        .filter(|identity| identity.id == CardId::Discovery && identity.upgrade <= 1)
         .collect();
     if held.is_empty() {
         return crate::boundary::discovery_catalog_closure_is_exact(catalog, owner);
     }
-    held.into_iter().all(|upgrade| {
-        crate::boundary::discovery_level_catalog_closure_is_exact(catalog, owner, upgrade)
+    held.into_iter().all(|identity| {
+        crate::boundary::discovery_identity_catalog_closure_is_exact(catalog, owner, identity)
     })
 }
 
@@ -14477,11 +14575,17 @@ mod tests {
             CardId::HelloWorld,
             CardId::SpectrumShift,
         ];
-        // The pairs every owner admits. The other eight refuse on a named
-        // ordering or closure gate of their own (Bundle of Joy, Infernal
-        // Blade and Manifest Authority on `abundance generation ordering`).
-        const ADMITTED: [CardId; 10] = [
+        // The pairs every owner admits. The other six refuse on a named
+        // ordering or closure gate of their own (Bundle of Joy and Manifest
+        // Authority on `abundance generation ordering`).
+        // #4139: Jack of All Trades joins, its ordering gate now reading this
+        // complete closure. #4077: Infernal Blade joins, its whole Attack pool
+        // interned beside an Abundance; its own play is checked at the same
+        // displaced positions below.
+        const ADMITTED: [CardId; 12] = [
             CardId::Discovery,
+            CardId::InfernalBlade,
+            CardId::JackOfAllTrades,
             CardId::Jackpot,
             CardId::Quasar,
             CardId::Splash,
@@ -14542,6 +14646,22 @@ mod tests {
                         })
                         .state;
                         assert!(offered.pending.is_some(), "{case}");
+                        if reader == CardId::InfernalBlade {
+                            apply_action(
+                                &displaced,
+                                &catalog,
+                                &Action::Play {
+                                    uid: 991,
+                                    target: None,
+                                    selection: SelectionRef::NONE,
+                                },
+                            )
+                            .unwrap_or_else(|refusal| {
+                                panic!(
+                                    "{case}: Infernal Blade at stream position {step}: {refusal:?}"
+                                )
+                            });
+                        }
                     }
                 }
                 assert!(admits == 0 || admits == 8, "{owner:?} {reader:?}: {admits}");
@@ -16879,6 +16999,96 @@ mod tests {
                 .collect::<Vec<_>>(),
             [],
             "a future enum-4 Attack must join Stampede's effective-keyword closure"
+        );
+    }
+
+    /// #4111: an Attack-type Tinker Time Mad Science is its fight's variant
+    /// row, and the Stampede closure accepts exactly that row.
+    ///
+    /// Every modeled Attack variant at both levels, beside a reachable
+    /// Stampede and Hellraiser, keeps the closure exact; the same spec
+    /// carrying another variant's program, the `CARD_ROWS` placeholder, or its
+    /// own program with a Stampede step does not. `ZKTF40DQPN9W` floor 45
+    /// (Attack/Violence) refused on the placeholder conjunct alone.
+    #[test]
+    fn stampede_closure_accepts_a_mad_science_attack_variant_row_and_no_other() {
+        let state = HotState::at_defaults();
+        let mut attacks = Vec::new();
+        for variant_row in crate::content_tables::MAD_SCIENCE_VARIANT_ROWS.iter() {
+            let Some(row) = variant_row.row.as_ref() else {
+                continue;
+            };
+            let variant = crate::catalog::MadScienceVariant {
+                tinker_type: variant_row.tinker_type,
+                rider: variant_row.rider,
+            };
+            let mut builder = CatalogBuilder::new();
+            assert!(builder.set_mad_science_variant(variant));
+            for id in [CardId::Stampede, CardId::Hellraiser] {
+                builder.intern_reachable(identity(id, 0)).unwrap();
+            }
+            let atom = builder
+                .intern_reachable(identity(CardId::MadScience, row.upgrade))
+                .unwrap();
+            let catalog = builder.build();
+            let spec = *catalog.spec(atom).unwrap();
+            assert!(catalog.stampede_closure().stampede_source_reachable);
+            assert!(catalog.stampede_closure().hellraiser_source_reachable);
+            assert!(spec_carries_fight_row(&catalog, &spec));
+            assert!(!spec_carries_registry_row(&spec));
+            assert!(
+                stampede_power_model_identity_closure_is_exact(&state, &catalog),
+                "{variant:?} L{}",
+                row.upgrade
+            );
+            if !spec.is_attack {
+                continue;
+            }
+            attacks.push((variant.rider_name(), row.upgrade));
+
+            let other = crate::content_tables::MAD_SCIENCE_VARIANT_ROWS
+                .iter()
+                .filter_map(|other| other.row.as_ref())
+                .find(|other| !std::ptr::eq(*other, spec.row) && other.upgrade == row.upgrade)
+                .unwrap();
+            let placeholder =
+                crate::content_tables::card_row(CardId::MadScience, row.upgrade).unwrap();
+            let writer: &'static crate::content_tables::CardRow =
+                Box::leak(Box::new(crate::content_tables::CardRow {
+                    steps: Box::leak(
+                        row.steps
+                            .iter()
+                            .copied()
+                            .chain([crate::content_tables::Step {
+                                kind: StepKind::Stampede,
+                                args: &[crate::content_tables::Arg::I(1)],
+                            }])
+                            .collect::<Vec<_>>()
+                            .into_boxed_slice(),
+                    ),
+                    ..*row
+                }));
+            for foreign in [other, placeholder, writer] {
+                let mut drifted = catalog.clone();
+                drifted.spec_mut_for_test(atom).unwrap().row = foreign;
+                // The cached facts are built once; ask the predicate itself.
+                assert!(
+                    !attack_descendants_preserve_stampede_identity(&drifted),
+                    "{variant:?} L{}",
+                    row.upgrade
+                );
+            }
+        }
+        assert_eq!(
+            attacks,
+            [
+                ("Sapping", 0),
+                ("Violence", 0),
+                ("Choking", 0),
+                ("Sapping", 1),
+                ("Violence", 1),
+                ("Choking", 1),
+            ]
         );
     }
 
@@ -24655,8 +24865,10 @@ mod tests {
     /// (`0x322340` IL `0x00c2`/`0x00c7`, every turn-2+ start) moves it, so each
     /// names its gate beside a Crossbow, and the same fight without one does
     /// not. An Infernal Blade whose whole Attack pool is interned (beside a
-    /// Jack) is exact at any position and does not. A pending Abundance
-    /// screen names the Abundance gate too.
+    /// Jack) is exact at any position and does not, and neither, since #4077,
+    /// does an Abundance: beside a Crossbow the boundary interns its complete
+    /// L1 Power closure. Over either's seeded prefix the Crossbow still names
+    /// the gate, and so it does for a pending Abundance screen's replays.
     #[test]
     fn crossbow_names_the_blade_bundle_and_abundance_prefix_gates() {
         for (source, gate) in [
@@ -24695,6 +24907,23 @@ mod tests {
                 assert!(
                     names_with(&document, &prefix, ordering),
                     "a Crossbow shifts an Infernal Blade prefix"
+                );
+            } else if source == CardId::Abundance {
+                // #4077: the complete L1 Power closure (`relic_reads_generation`
+                // in `boundary::intern_generation_preview`).
+                assert!(crate::boundary::reusable_abundance_closure_is_exact(
+                    &catalog,
+                    RewardPool::Ironclad
+                ));
+                assert!(!names_with(&document, &catalog, ordering));
+                let prefix = prefix_catalog_with_relics(
+                    &HotBoundary::catalog_from_canonical(&base).unwrap(),
+                    None,
+                    &[RelicId::RelicCrossbow],
+                );
+                assert!(
+                    names_with(&document, &prefix, ordering),
+                    "a Crossbow shifts an Abundance prefix"
                 );
             } else {
                 assert!(
@@ -25166,8 +25395,9 @@ mod tests {
     ///     ordering refusal (the eleven 0M2W7A43FTJK fights);
     /// (b) complete Jack closure + an Infernal Blade whose catalog is still a
     ///     preview: refused, because Jack's shuffle moves the Blade's pick;
-    /// (c) complete Jack closure + a seeded-preview consumer (Abundance):
-    ///     refused;
+    /// (c) complete Jack closure + an Abundance: admitted over Abundance's
+    ///     complete L1 closure in either hand order (#4139), refused over a
+    ///     catalog that holds only its three-offer prefix;
     /// (d) incomplete Jack closure + any other source: refused, as before.
     #[test]
     fn jack_ordering_gate_refuses_only_seeded_preview_conflicts() {
@@ -25236,21 +25466,68 @@ mod tests {
             "(d) an incomplete Jack closure beside another source is still refused"
         );
 
-        // (c)
-        let lone = generator_document(CardId::JackOfAllTrades, RewardPool::Ironclad, false, 0);
-        let abundance = with_hand_card(&lone, CardId::Abundance, 991);
-        let catalog = HotBoundary::catalog_from_canonical(&abundance).unwrap();
-        assert!(
-            catalog
-                .jack_of_all_trades_pool()
+        // (c) #4139: beside a Jack the boundary closes Abundance's whole L1
+        // Power pool (#3853), so neither draw is a preview.
+        for seed in 0..4u64 {
+            let lone =
+                generator_document(CardId::JackOfAllTrades, RewardPool::Ironclad, false, seed);
+            let pair = with_hand_card(&lone, CardId::Abundance, 991);
+            let mut abundance_first = pair.clone();
+            abundance_first.piles.get_mut("hand").unwrap().swap(0, 1);
+            for document in [&pair, &abundance_first] {
+                let catalog = HotBoundary::catalog_from_canonical(document).unwrap();
+                assert!(
+                    catalog
+                        .jack_of_all_trades_pool()
+                        .into_iter()
+                        .all(|id| holds_l0(&catalog, id)),
+                    "seed {seed}: Abundance triggers the complete Jack closure"
+                );
+                assert!(crate::boundary::reusable_abundance_closure_is_exact(
+                    &catalog,
+                    RewardPool::Ironclad
+                ));
+                assert!(
+                    !names_with(document, &catalog, ordering),
+                    "(c) seed {seed}: Jack beside a complete Abundance closure"
+                );
+            }
+
+            // The same pair over a catalog missing one L1 Power row that
+            // neither Jack nor the document reaches: Abundance is a three-offer
+            // preview again, and Jack's shuffle moves it.
+            let catalog = HotBoundary::catalog_from_canonical(&pair).unwrap();
+            let jack_pool = catalog.jack_of_all_trades_pool();
+            let dropped = catalog
+                .owner_type_generation_pool(
+                    RewardPool::Ironclad,
+                    crate::content_tables::CardType::Power,
+                )
                 .into_iter()
-                .all(|id| holds_l0(&catalog, id)),
-            "Abundance triggers the complete Jack closure"
-        );
-        assert!(
-            refuse(&abundance).contains(ordering),
-            "(c) Jack still moves Abundance's seeded preview"
-        );
+                .find(|id| !jack_pool.contains(id) && !document_holds(&pair, *id))
+                .expect("some Ironclad Power row is not a Jack row nor a document card");
+            let mut builder = CatalogBuilder::new();
+            for spec in catalog.specs() {
+                if spec.identity != identity(dropped, 1) {
+                    builder.intern(spec.identity).unwrap();
+                }
+            }
+            for spec in catalog.reachable_specs() {
+                if spec.identity != identity(dropped, 1) {
+                    builder.intern_reachable(spec.identity).unwrap();
+                }
+            }
+            builder.intern_monster(MonsterKind::Toadpole).unwrap();
+            let prefix_only = builder.build();
+            assert!(!crate::boundary::reusable_abundance_closure_is_exact(
+                &prefix_only,
+                RewardPool::Ironclad
+            ));
+            assert!(
+                names_with(&pair, &prefix_only, ordering),
+                "(c) seed {seed}: an incomplete Abundance closure is a seeded preview"
+            );
+        }
     }
 
     fn identity_l0(id: CardId) -> CardIdentity {
@@ -30152,6 +30429,59 @@ mod tests {
         ));
     }
 
+    /// #4113 — a permanently dead monster is never read by `Misery`, so its
+    /// unordered leftover debuffs no longer refuse the roster. The live
+    /// monster beside it is still validated: give IT the unordered pair and
+    /// the root refuses again.
+    #[test]
+    fn misery_admission_skips_a_permanent_corpse_but_not_the_live_monster_beside_it() {
+        let (mut document, _, _) = parts();
+        replace_first_hand_card(&mut document, CardId::Misery, 0);
+        document.monsters[0].insert("hp".to_owned(), Value::from(0));
+        document.monsters[0].insert("weak".to_owned(), Value::from(1));
+        document.monsters[0].insert("vuln".to_owned(), Value::from(1));
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let state = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        assert!(super::super::damage::misery_snapshot(&state.monsters[0]).is_err());
+        assert!(super::super::damage::misery_roster_can_present_a_recipient(
+            &state
+        ));
+        assert_admits(&document);
+
+        let mut live_unordered = document.clone();
+        live_unordered.monsters[1].insert("weak".to_owned(), Value::from(2));
+        live_unordered.monsters[1].insert("vuln".to_owned(), Value::from(3));
+        let catalog = HotBoundary::catalog_from_canonical(&live_unordered).unwrap();
+        let state = HotBoundary::from_canonical(&live_unordered, &catalog).unwrap();
+        assert!(
+            admit(&live_unordered, &state, &catalog)
+                .unwrap_err()
+                .contains(MissingCapability::ArgumentShape(
+                    "Misery power acquisition order"
+                ))
+        );
+    }
+
+    /// #4113 — the corpse exemption stops at a corpse that can revive: the
+    /// same unordered residue on a dead row with a pending revive stage is
+    /// still validated, so the root cannot admit and refuse late inside
+    /// `misery_inner` once it comes back.
+    #[test]
+    fn misery_admission_still_validates_a_corpse_that_can_revive() {
+        let (mut document, _, _) = parts();
+        replace_first_hand_card(&mut document, CardId::Misery, 0);
+        document.monsters[0].insert("hp".to_owned(), Value::from(0));
+        document.monsters[0].insert("weak".to_owned(), Value::from(1));
+        document.monsters[0].insert("vuln".to_owned(), Value::from(1));
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let mut state = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        assert_eq!(admit(&document, &state, &catalog), Ok(()));
+        state.monsters_mut()[0].revive_stage = super::super::monsters::ILLUSION_REVIVING;
+        assert!(admit(&document, &state, &catalog).unwrap_err().contains(
+            MissingCapability::ArgumentShape("Misery power acquisition order")
+        ));
+    }
+
     #[test]
     fn misery_reader_composes_with_the_new_static_sly_and_random_enemy_rows() {
         let (document, state, base) = parts();
@@ -31860,6 +32190,131 @@ mod tests {
             discovery_ordering_closure_is_exact(&empty, RewardPool::Defect),
             crate::boundary::discovery_catalog_closure_is_exact(&empty, RewardPool::Defect)
         );
+    }
+
+    /// #3877: an Imbued Discovery+1 beside Infernal Blade+1, the shape of
+    /// `082J782KPUED` floors 44-48 (Ironclad). The catalog holds no
+    /// unenchanted Discovery atom, so before #3877 the gate fell back to the
+    /// L0 probe and refused on the missing Discovery+0 root alone.
+    #[test]
+    fn enchanted_discovery_orders_against_infernal_blade_by_its_own_identity() {
+        let owner = RewardPool::Ironclad;
+        let imbued = || {
+            let mut document = generator_document(CardId::Discovery, owner, false, 17);
+            let source = &mut document.piles.get_mut("hand").unwrap()[0];
+            source.upgrade = 1;
+            source.enchantment = Some(json!([EnchantmentId::Imbued.as_str(), 1]));
+            let mut blade = source.clone();
+            blade.uid = Some(992);
+            blade.id = CardId::InfernalBlade.as_str().to_owned();
+            blade.enchantment = None;
+            document.piles.get_mut("hand").unwrap().push(blade);
+            document
+        };
+        let document = imbued();
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let held: Vec<CardIdentity> = catalog
+            .specs()
+            .map(|spec| spec.identity)
+            .filter(|identity| identity.id == CardId::Discovery)
+            .collect();
+        assert_eq!(held.len(), 1, "{held:?}");
+        let held = held[0];
+        assert_eq!(held.upgrade, 1);
+        assert!(held.enchantment.is_some(), "{held:?}");
+
+        // Branch 1: the enchanted atom is the probe's root. Neither stale
+        // root closes: the L0 fallback and an unenchanted L1 both demand an
+        // atom this catalog never holds.
+        assert!(!crate::boundary::discovery_catalog_closure_is_exact(
+            &catalog, owner
+        ));
+        assert!(!crate::boundary::discovery_level_catalog_closure_is_exact(
+            &catalog, owner, 1
+        ));
+        assert!(
+            crate::boundary::discovery_identity_catalog_closure_is_exact(&catalog, owner, held)
+        );
+        assert!(discovery_ordering_closure_is_exact(&catalog, owner));
+        let state = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        if let Err(refusal) = admit(&document, &state, &catalog) {
+            assert!(
+                !refusal.contains(MissingCapability::ArgumentShape(
+                    "Discovery generation ordering"
+                )),
+                "{refusal:?}"
+            );
+        }
+
+        // Branch 2: the identity probe is Discovery's alone. Rooted at the
+        // Infernal Blade beside it, it answers false rather than probing
+        // another source's closure.
+        let blade = catalog
+            .specs()
+            .map(|spec| spec.identity)
+            .find(|identity| identity.id == CardId::InfernalBlade)
+            .unwrap();
+        assert!(
+            !crate::boundary::discovery_identity_catalog_closure_is_exact(&catalog, owner, blade)
+        );
+
+        // Branch 3: an enchanted root with an incomplete offer closure still
+        // refuses. Drop one owner-pool offer from the catalog.
+        let omitted = catalog
+            .owner_generation_pool(owner)
+            .into_iter()
+            .map(|id| CardIdentity {
+                id,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .find(|identity| identity.id != CardId::InfernalBlade)
+            .unwrap();
+        let mut incomplete = CatalogBuilder::new();
+        for spec in catalog.specs().filter(|spec| spec.identity != omitted) {
+            incomplete.intern(spec.identity).unwrap();
+        }
+        for spec in catalog
+            .reachable_specs()
+            .filter(|spec| spec.identity != omitted)
+        {
+            incomplete.intern_reachable(spec.identity).unwrap();
+        }
+        let incomplete = incomplete.build();
+        assert!(
+            !discovery_ordering_closure_is_exact(&incomplete, owner),
+            "missing {omitted:?} must still refuse"
+        );
+
+        // Branch 4: an unreachable Discovery atom is not held. Beside the
+        // live Imbued Discovery+1, an exhausted enchanted Discovery+0 would
+        // fail its own probe (its root is not reachable) yet draws nothing.
+        let exhausted = CardIdentity {
+            id: CardId::Discovery,
+            upgrade: 0,
+            enchantment: Some(crate::catalog::CardEnchantment {
+                id: EnchantmentId::Imbued,
+                amount: 1,
+            }),
+        };
+        let mut with_exhausted = CatalogBuilder::new();
+        for spec in catalog.specs() {
+            with_exhausted.intern(spec.identity).unwrap();
+        }
+        for spec in catalog.reachable_specs() {
+            with_exhausted.intern_reachable(spec.identity).unwrap();
+        }
+        with_exhausted.intern(exhausted).unwrap();
+        let with_exhausted = with_exhausted.build();
+        assert!(!with_exhausted.is_reachable(exhausted));
+        assert!(
+            !crate::boundary::discovery_identity_catalog_closure_is_exact(
+                &with_exhausted,
+                owner,
+                exhausted
+            )
+        );
+        assert!(discovery_ordering_closure_is_exact(&with_exhausted, owner));
     }
 
     #[test]
@@ -35759,6 +36214,52 @@ mod tests {
                     "exact local power application listener order"
                 )));
                 assert_eq!(state, before, "listener refusal must be read-only");
+            }
+        }
+
+        // #4126: Sword Sage's listener sees only a Sword Sage change
+        // (`SwordSagePower::AfterPowerAmountChanged` RVA `0xa902c`
+        // IL_000c-IL_0019), so a live Sword Sage alone leaves every shortcut
+        // writer exact; beside a listener that does see them the refusal
+        // stands.
+        for (order, refused) in [
+            (json!(["sword_sage"]), false),
+            (json!(["sword_sage", "shroud"]), true),
+            (json!(["shroud", "sword_sage"]), true),
+        ] {
+            for (card, shape) in [
+                (
+                    CardId::CrimsonMantle,
+                    "Crimson Mantle power application listener order",
+                ),
+                (
+                    CardId::GuidingStar,
+                    "Guiding Star power application listener order",
+                ),
+                (
+                    CardId::CreativeAi,
+                    "exact local power application listener order",
+                ),
+                (CardId::Coordinate, "ally power application listener order"),
+            ] {
+                let (mut document, _, _) = parts();
+                replace_first_hand_card(&mut document, card, 0);
+                document
+                    .player
+                    .insert("sword_sage".to_owned(), Value::from(1));
+                if refused {
+                    document.player.insert("shroud".to_owned(), Value::from(1));
+                }
+                document.player.insert(
+                    "after_power_amount_changed_power_order".to_owned(),
+                    order.clone(),
+                );
+                let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+                let state = HotBoundary::from_canonical(&document, &catalog).unwrap();
+                let got = admit(&document, &state, &catalog)
+                    .err()
+                    .is_some_and(|r| r.contains(MissingCapability::ArgumentShape(shape)));
+                assert_eq!(got, refused, "{card:?} with listeners {order}");
             }
         }
 

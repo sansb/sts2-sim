@@ -797,8 +797,10 @@ pub(crate) fn update_hopper_scythe_master(
 }
 
 /// Whether a transform of `uid` is still refused for the run-deck object it
-/// is linked to: an ordinary fight's The Scythe `DeckVersion` link (#2941),
-/// whose growth ledger no port has read against a transform.
+/// is linked to: an ordinary fight's The Scythe `DeckVersion` link (#2941)
+/// or Goopy `DeckVersion` link (#4123), whose growth ledgers no port has read
+/// against a transform. Both read the run-deck growth from the live copy
+/// ([`crate::hot::CardStates::goopy_deck_links`]), which a transform removes.
 ///
 /// A Thieving Hopper master row is not one of these (#3856). The transform
 /// leaves the run-deck object where it is
@@ -809,6 +811,7 @@ pub(crate) fn update_hopper_scythe_master(
 /// row whose uid no pile holds any more and a replacement uid no row names.
 pub(crate) fn deck_version_link_refuses_transform(state: &HotState, uid: u32) -> bool {
     state.card_states.scythe_deck_row(uid).is_some()
+        || state.card_states.goopy_deck_row(uid).is_some()
 }
 
 fn hopper_owner_shape_is_exact(state: &HotState, owner: &HotMonster) -> bool {

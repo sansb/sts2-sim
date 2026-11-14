@@ -61,14 +61,15 @@ RNG_STREAMS = (
     "TreasureRoomRelics",
 )
 
-# Standard Steam install path for release_info.json (build provenance).
-_RELEASE_INFO = (Path.home() / "Library/Application Support/Steam/steamapps/"
-                 "common/Slay the Spire 2/SlayTheSpire2.app/Contents/Resources/"
-                 "release_info.json")
+# release_info.json beside the assembly the host actually loaded: the Steam
+# install by default, an archived build under STS2_GAME_DIR. Reading the Steam
+# install unconditionally stamped an archived build's report with whatever
+# build Steam held that day.
+_RELEASE_INFO = host.GAME.parent / "release_info.json"
 
 
 def build_version():
-    """Read the live game build stamp so every report is provenance-tagged."""
+    """Read the loaded build's stamp so every report is provenance-tagged."""
     try:
         info = json.loads(_RELEASE_INFO.read_text())
         return {"version": info.get("version"), "commit": info.get("commit"),
@@ -251,14 +252,9 @@ def _grant_potions(player, potions):
 # combat setup + engine-driven turn (NO manual SetupPlayerTurn/RBET protocol)
 # --------------------------------------------------------------------------
 def _rng_counters(run):
-    """Read _counter (Int32) via reflection for all 12 RunRngSet streams."""
+    """Read the draw counter (Int32) of all 12 RunRngSet streams."""
     rng = prop(run, "Rng")
-    out = {}
-    for name in RNG_STREAMS:
-        stream = prop(rng, name)
-        fld = stream.GetType().GetField("_counter", ALL)
-        out[name] = int(fld.GetValue(stream))
-    return out
+    return {name: host.rng_counter(prop(rng, name)) for name in RNG_STREAMS}
 
 
 def _creature_snapshot(cs):

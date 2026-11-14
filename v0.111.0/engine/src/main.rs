@@ -19,7 +19,8 @@ use sts_sim::search;
 
 const USAGE: &str = "usage: sts-sim version | sts-sim diff-serve | sts-sim exact-solve | \
                      sts-sim bench [options] | sts-sim entry [options] | sts-sim run-counters [options] | sts-sim search ENTRY uct|random SEED SECONDS | \
-                     sts-sim mcr-decode FILE.mcr | sts-sim recorded-line ENTRY.json FILE.mcr";
+                     sts-sim mcr-decode FILE.mcr | sts-sim recorded-line ENTRY.json FILE.mcr | \
+                     sts-sim deck-output < REQUEST.json";
 
 #[cfg(feature = "allocation-counting")]
 #[global_allocator]
@@ -211,6 +212,17 @@ fn main() {
             },
         };
         println!("{answer}");
+        return;
+    }
+    // `deck-output` (#4066) reads one JSON request on stdin, like
+    // `exact-solve`, and prints one JSON answer.
+    if args.first().map(String::as_str) == Some("deck-output") {
+        let mut request = String::new();
+        if let Err(error) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut request) {
+            eprintln!("refusal: reading stdin: {error}");
+            std::process::exit(2);
+        }
+        println!("{}", sts_sim::deck_output::serve(&request));
         return;
     }
     if args.first().map(String::as_str) == Some("run-counters") {

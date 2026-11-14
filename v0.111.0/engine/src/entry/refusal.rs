@@ -186,6 +186,26 @@ pub enum EntryRefusal {
     /// The run carries a modifier id outside the IL-read table, so whether it
     /// acts in a combat is unknown (#3760).
     RunModifierUnknown { modifier: String },
+    /// A leave-one-out root (`entry::without`, #1139) named a relic the
+    /// entering inventory does not hold (a melted relic is not held).
+    OmittedRelicNotHeld { relic: String },
+    /// A leave-one-out root named a card the entering deck does not hold.
+    OmittedCardNotInDeck { card: String },
+    /// A leave-one-out root named a card whose matching deck copies differ in
+    /// their saved properties, so "without it" does not say which copy.
+    OmittedCardAmbiguous { card: String },
+    /// Leaving the item out changes the HP an event-started combat is entered
+    /// with: the item acted before the fight, and the leave-one-out root
+    /// answers only for what it does inside the fight.
+    OmissionReachesEventEntry { item: String },
+    /// The save stands on a `?` map point, written before the point rolls its
+    /// room (`entry::unknown_room`), and the roll or the event it draws reads
+    /// state the entry does not model.
+    UnknownRoomUnresolved { reason: String },
+    /// The save stands on a `?` map point whose roll is decided, and the room
+    /// it becomes holds no fight (a shop, a treasure room, or an event with
+    /// no combat option).
+    UnknownRoomNoCombat { room: String },
 }
 
 impl EntryRefusal {
@@ -237,6 +257,12 @@ impl EntryRefusal {
             Self::EventCombatFactsUnvouched { .. } => "event_combat_facts_unvouched",
             Self::RunModifierNotModeled { .. } => "run_modifier_not_modeled",
             Self::RunModifierUnknown { .. } => "run_modifier_unknown",
+            Self::OmittedRelicNotHeld { .. } => "omitted_relic_not_held",
+            Self::OmittedCardNotInDeck { .. } => "omitted_card_not_in_deck",
+            Self::OmittedCardAmbiguous { .. } => "omitted_card_ambiguous",
+            Self::OmissionReachesEventEntry { .. } => "omission_reaches_event_entry",
+            Self::UnknownRoomUnresolved { .. } => "unknown_room_unresolved",
+            Self::UnknownRoomNoCombat { .. } => "unknown_room_no_combat",
         }
     }
 }
@@ -432,6 +458,32 @@ impl fmt::Display for EntryRefusal {
                 "the run's modifier {modifier} is not in the IL-read modifier table, so \
                  whether it acts in a combat is unknown"
             ),
+            Self::OmittedRelicNotHeld { relic } => write!(
+                f,
+                "cannot leave out {relic}: the entering inventory does not hold it"
+            ),
+            Self::OmittedCardNotInDeck { card } => write!(
+                f,
+                "cannot leave out {card}: the entering deck does not hold it"
+            ),
+            Self::OmittedCardAmbiguous { card } => write!(
+                f,
+                "cannot leave out {card}: its copies in the deck carry different saved \
+                 properties, so which copy is left out is not determined"
+            ),
+            Self::OmissionReachesEventEntry { item } => write!(
+                f,
+                "leaving out {item} changes the HP this event-started combat is entered \
+                 with; its effect before the fight is not part of a leave-one-out root"
+            ),
+            Self::UnknownRoomUnresolved { reason } => write!(
+                f,
+                "this ? map point has not rolled its room yet, and the roll cannot be \
+                 decided from the save: {reason}"
+            ),
+            Self::UnknownRoomNoCombat { room } => {
+                write!(f, "this ? map point rolls {room}, which holds no fight")
+            }
         }
     }
 }
@@ -543,6 +595,24 @@ mod tests {
             },
             EntryRefusal::RunModifierUnknown {
                 modifier: String::new(),
+            },
+            EntryRefusal::OmittedRelicNotHeld {
+                relic: String::new(),
+            },
+            EntryRefusal::OmittedCardNotInDeck {
+                card: String::new(),
+            },
+            EntryRefusal::OmittedCardAmbiguous {
+                card: String::new(),
+            },
+            EntryRefusal::OmissionReachesEventEntry {
+                item: String::new(),
+            },
+            EntryRefusal::UnknownRoomUnresolved {
+                reason: String::new(),
+            },
+            EntryRefusal::UnknownRoomNoCombat {
+                room: String::new(),
             },
         ];
         let mut classes: Vec<&str> = refusals.iter().map(EntryRefusal::class).collect();

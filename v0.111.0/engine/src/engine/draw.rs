@@ -10184,9 +10184,12 @@ mod tests {
     /// The shuffles left refused under the selector (#3637, #3665), by the
     /// name they had ([`StratagemRoute::Unowned`]).
     ///
-    /// - The synchronous Draw command. Brightest Flame's Draw has no
-    ///   persisted owner: admission refuses its root by `stratagem
-    ///   selection`, and so does the loop.
+    /// - Brightest Flame as the Earring's child. Its Draw has been a
+    ///   CardPlay-owned tail since #4102, so `stratagem selection` no longer
+    ///   names it, but no witness ran it under the selector: the Earring's
+    ///   own walls refuse it by name (`selection`'s
+    ///   `drawing_child_meets_only_stratagem` excludes it), at admission and
+    ///   in the loop.
     /// - `reshuffle` itself (the Draw-pile AutoPlay gather's entry), called
     ///   under the selector.
     ///
@@ -10196,15 +10199,25 @@ mod tests {
     #[test]
     fn whispering_earring_unowned_shuffles_keep_the_stratagem_refusal() {
         use CardId::{BrightestFlame, Claw, IronWave, Stratagem, StrikeIronclad};
-        let refused = Err(EngineRefusal::MalformedArgs("stratagem selection"));
         let wall =
             crate::engine::admission::MissingCapability::ArgumentShape("stratagem selection");
         let earring = [RelicId::RelicWhisperingEarring];
 
         let draw = [Stratagem, IronWave, StrikeIronclad, Claw, BrightestFlame].map(identity);
         let (state, catalog) = turn_zero(&draw, &earring);
-        assert!(root_admission(&state, &catalog).is_err_and(|refusal| refusal.contains(wall)));
-        assert_eq!(end_turn_zero(&state, &catalog), refused);
+        let earring_wall = crate::engine::admission::MissingCapability::ArgumentShape(
+            "Whispering Earring bounded live Hand loop",
+        );
+        assert!(
+            root_admission(&state, &catalog)
+                .is_err_and(|refusal| refusal.contains(earring_wall) && !refusal.contains(wall))
+        );
+        assert_eq!(
+            end_turn_zero(&state, &catalog),
+            Err(EngineRefusal::MalformedArgs(
+                "Whispering Earring playable child"
+            ))
+        );
 
         let _vakuu = crate::engine::selection::VakuuSelectorScope::enter();
         for (amount, expected) in [(1, Err(())), (6, Ok(())), (7, Ok(()))] {

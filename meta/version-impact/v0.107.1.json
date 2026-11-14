@@ -1,0 +1,235 @@
+{
+ "schema": "sts-version-impact/v0.107.1-unclassified",
+ "status": "UNCLASSIFIED. This is the scanner's counts and the content codegen's identity disagreements for #3950. No changed body has been reviewed, so this file does not meet admission criterion 2.",
+ "baseline": {
+  "version": "v0.111.0",
+  "commit": "41cef1ea",
+  "mvid": "57785517-0b16-42b9-8b36-bad6fb28384b",
+  "sts2_dll_sha256": "9cb4f1ad8c9f284aa8fec3122ffd6d780bbf543d875c817abdd12ff63fbf12b4"
+ },
+ "build": {
+  "version": "v0.107.1",
+  "commit": "59260271",
+  "main_assembly_hash": -1718063421,
+  "mvid": "518e4758-52d7-47c2-b776-471a0e29e49d",
+  "sts2_dll_sha256": "e7ceb80669bfaf5c8fccabaa126ae2bb283aba514be5b5b55612579cfd285f18"
+ },
+ "direction": "The baseline is the NEWER build. 'added' is in v0.107.1 and not in v0.111.0; 'removed' is in v0.111.0 and not in v0.107.1.",
+ "managed_comparison": {
+  "counts": {
+   "field": [
+    41712,
+    40037
+   ],
+   "methoddef": [
+    51602,
+    49738
+   ],
+   "parse_errors": [
+    0,
+    0
+   ],
+   "parsed_bodies": [
+    50816,
+    48970
+   ],
+   "rva_methods": [
+    50816,
+    48970
+   ],
+   "typedef": [
+    9760,
+    9409
+   ]
+  },
+  "delta": {
+   "bodies": {
+    "added": 2246,
+    "changed": 3812,
+    "removed": 4092
+   },
+   "fields": {
+    "added": 3707,
+    "changed": 5,
+    "removed": 5382
+   },
+   "methods": {
+    "added": 2255,
+    "changed": 19,
+    "removed": 4119
+   },
+   "types": {
+    "added": 547,
+    "changed": 56,
+    "removed": 898
+   }
+  },
+  "parse_errors": {
+   "baseline": 0,
+   "build": 0
+  },
+  "changed_method_signatures": [
+   "MegaCrit.Sts2.Core.Combat.CombatManager::EndCombatInternal",
+   "MegaCrit.Sts2.Core.Combat.CombatManager::EndPlayerTurnPhaseOneInternal",
+   "MegaCrit.Sts2.Core.Combat.CombatManager::EndPlayerTurnPhaseTwoInternal",
+   "MegaCrit.Sts2.Core.Models.CardModel::get_PortraitPngPath",
+   "MegaCrit.Sts2.Core.Models.Encounters.BattlewornDummyEventEncounter::.ctor",
+   "MegaCrit.Sts2.Core.Models.Monsters.KinPriest::AllFollowerDeathResponse",
+   "MegaCrit.Sts2.Core.Models.Powers.DoomPower::IsOwnerDoomed",
+   "MegaCrit.Sts2.Core.Multiplayer.NetClientGameService::Initialize",
+   "MegaCrit.Sts2.Core.Nodes.Combat.NCardPlay::Cleanup",
+   "MegaCrit.Sts2.Core.Nodes.CommonUi.NErrorPopup::LocStringFromNetError",
+   "MegaCrit.Sts2.Core.Nodes.Screens.MainMenu.NMainMenu::get_BlurBackstop",
+   "MegaCrit.Sts2.Core.Nodes.Screens.Timeline.NEpochInspectScreen::UnlockAnimation",
+   "MegaCrit.Sts2.Core.Nodes.Vfx.Ui.NGaseousScreenVfx::Play",
+   "MegaCrit.Sts2.Core.Random.PlayerRngSet::GetRng",
+   "MegaCrit.Sts2.Core.Runs.RunManager::FadeIn",
+   "MegaCrit.Sts2.Core.Runs.RunManager::WinRun",
+   "MegaCrit.Sts2.Core.Runs.RunRngSet::GetRng",
+   "MegaCrit.Sts2.Core.Timeline.EpochModel::get_HasRealPortrait",
+   "MegaCrit.Sts2.Core.Timeline.EpochModel::get_PackedPortraitPath"
+  ]
+ },
+ "combat_families": {
+  "Models.Cards": {
+   "types_with_changed_bodies": 277,
+   "types_with_bodies_only_in_build": 20,
+   "types_with_bodies_only_in_baseline": 42
+  },
+  "Models.Powers": {
+   "types_with_changed_bodies": 70,
+   "types_with_bodies_only_in_build": 56,
+   "types_with_bodies_only_in_baseline": 79
+  },
+  "Models.Monsters": {
+   "types_with_changed_bodies": 53,
+   "types_with_bodies_only_in_build": 16,
+   "types_with_bodies_only_in_baseline": 24
+  },
+  "Models.Relics": {
+   "types_with_changed_bodies": 42,
+   "types_with_bodies_only_in_build": 19,
+   "types_with_bodies_only_in_baseline": 22
+  },
+  "Models.Encounters": {
+   "types_with_changed_bodies": 35,
+   "types_with_bodies_only_in_build": 11,
+   "types_with_bodies_only_in_baseline": 13
+  },
+  "Models.Events": {
+   "types_with_changed_bodies": 32,
+   "types_with_bodies_only_in_build": 7,
+   "types_with_bodies_only_in_baseline": 6
+  },
+  "Models.Potions": {
+   "types_with_changed_bodies": 28,
+   "types_with_bodies_only_in_build": 1,
+   "types_with_bodies_only_in_baseline": 2
+  },
+  "Models.Orbs": {
+   "types_with_changed_bodies": 5,
+   "types_with_bodies_only_in_build": 1,
+   "types_with_bodies_only_in_baseline": 4
+  },
+  "Models.Enchantments": {
+   "types_with_changed_bodies": 4,
+   "types_with_bodies_only_in_build": 1,
+   "types_with_bodies_only_in_baseline": 1
+  },
+  "Commands": {
+   "types_with_changed_bodies": 12,
+   "types_with_bodies_only_in_build": 8,
+   "types_with_bodies_only_in_baseline": 8
+  },
+  "Combat": {
+   "types_with_changed_bodies": 4,
+   "types_with_bodies_only_in_build": 2,
+   "types_with_bodies_only_in_baseline": 8
+  },
+  "Entities": {
+   "types_with_changed_bodies": 14,
+   "types_with_bodies_only_in_build": 3,
+   "types_with_bodies_only_in_baseline": 11
+  },
+  "GameActions": {
+   "types_with_changed_bodies": 10,
+   "types_with_bodies_only_in_build": 7,
+   "types_with_bodies_only_in_baseline": 10
+  },
+  "Hooks": {
+   "types_with_changed_bodies": 1,
+   "types_with_bodies_only_in_build": 1,
+   "types_with_bodies_only_in_baseline": 1
+  },
+  "Random": {
+   "types_with_changed_bodies": 2,
+   "types_with_bodies_only_in_build": 3,
+   "types_with_bodies_only_in_baseline": 3
+  },
+  "Runs": {
+   "types_with_changed_bodies": 8,
+   "types_with_bodies_only_in_build": 5,
+   "types_with_bodies_only_in_baseline": 5
+  }
+ },
+ "content_identity_disagreements": {
+  "source": "generate_content.py --source dll on the v0.107.1 assembly against the frozen v0.111.0 registry",
+  "CardId": {
+   "build_only": [
+    "SCARE"
+   ],
+   "baseline_only": [
+    "ABUNDANCE",
+    "BLADE_SYMPHONY",
+    "BLAZE",
+    "CACOPHONY",
+    "CONCOCT",
+    "CONSTELLATION",
+    "DOWSING",
+    "FADE",
+    "HIBERNATE",
+    "IMITATION_LEARNING",
+    "MIDNIGHT",
+    "ONE_FOR_ALL",
+    "OUTRAGE",
+    "PLOT",
+    "SIDESTEP",
+    "SOULBOUND",
+    "THE_BALL",
+    "TUTOR",
+    "UNDERWORLD"
+   ]
+  },
+  "PotionId": {
+   "build_only": [],
+   "baseline_only": [
+    "AMBERGRIS"
+   ]
+  },
+  "RelicId": {
+   "build_only": [],
+   "baseline_only": [
+    "RELIC.DOWSING_ROD",
+    "RELIC.NEOWS_SACRIFICE"
+   ]
+  },
+  "EnchantmentId": {
+   "build_only": [],
+   "baseline_only": []
+  },
+  "move_constants_absent_from_build": [
+   "GLOBE_HEAD.GalvanicPowerAmount",
+   "LOUSE_PROGENITOR.GrowStrength",
+   "MECHA_KNIGHT.FlamethrowerDamage",
+   "TORCH_HEAD_AMALGAM.StrongTackleDamage"
+  ]
+ },
+ "net_id_tables": {
+  "recipe": "pre-ContentSorter (build_mcr_tables.py legacy_recipe)",
+  "model_id_hash": 3954186980,
+  "categories": 20,
+  "entries": 1622,
+  "epochs": 57,
+  "verified": "equals ModelIdSerializationCache.Hash and the three Max*Id values read from the v0.107.1 assembly in the headless harness, 2026-10-13"
+ }
+}

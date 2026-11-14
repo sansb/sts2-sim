@@ -102,6 +102,14 @@ export class Engine {
     return Engine.#ok(this.#read(this.x.sts_project(state)));
   }
 
+  /** A won state written back into the node-entry save text it was rooted
+   *  from: the game's post-fight save, as text. `room` is "monster",
+   *  "elite" or "boss". */
+  postFightSave(state, save, room) {
+    const text = JSON.stringify({ save, room });
+    return Engine.#ok(this.#send(this.x.sts_post_fight_save, text, state)).save;
+  }
+
   intents(state) {
     return Engine.#ok(this.#read(this.x.sts_intents(state))).intents;
   }
@@ -145,6 +153,18 @@ export class Engine {
     return Engine.#ok(this.#send(this.x.sts_search, `${head},"entry":${this.projectText(state)}}`));
   }
 
+  /** Information-set MCTS from a live state (#3436): its moves ranked from
+   *  what the player can see, the draw order and stream words sampled.
+   *  Returns { recommended, iterations, transitions, nodes, refusals, root },
+   *  `root` most visited first: { action, visits, rollout_mean,
+   *  rollout_mean_ci95, win_rate, mean_final_hp }. The means are visit
+   *  averages under exploration, not values (#3993): rank by visits. */
+  ismctsState(state, { iterations, seed, maxTurns } = {}) {
+    const request = { iterations, seed };
+    if (maxTurns !== undefined) request.max_turns = maxTurns;
+    return Engine.#ok(this.#send(this.x.sts_ismcts, JSON.stringify(request), state));
+  }
+
   /** What one capture (`.mcr` bytes) says about which fight it records
    *  (#3578): { version, seed, start_time, players, history_depth,
    *  history_depth_issue, selected_encounter: { monster, elite, boss },
@@ -184,11 +204,14 @@ export class Engine {
 
   /** From a dropped save to a live state: builds the opening and loads it.
    *  Returns {state, digest, over, document} on success, where document is the
-   *  root as TEXT; throws EngineRefusal naming why the save cannot be rooted. */
-  loadSave(saveText, { build = 'v0.111.0', encounter, nodeType } = {}) {
+   *  root as TEXT; throws EngineRefusal naming why the save cannot be rooted.
+   *  `without` leaves one item out before the opening (#1139):
+   *  `{relic: "RELIC.VAJRA"}` or `{card: {id, upgrade_level, enchantment}}`. */
+  loadSave(saveText, { build = 'v0.111.0', encounter, nodeType, without } = {}) {
     const request = { build, save: saveText, opening: true };
     if (encounter !== undefined) request.encounter = encounter;
     if (nodeType !== undefined) request.node_type = nodeType;
+    if (without !== undefined) request.without = without;
     const text = this.entryText(request);
     // Peek at the schema without re-serializing the document (TEXT RULE).
     const head = JSON.parse(text);
@@ -207,6 +230,15 @@ export class Engine {
     }
     // or the request itself was refused (unadmitted build, ...).
     throw new EngineRefusal(head.refusal ?? { code: 'entry_refused', detail: text.slice(0, 200) });
+  }
+
+  /** Deck output per turn against a do-nothing dummy (#4066):
+   *  `sts_sim::deck_output`. `request` fields: build, save (the file's TEXT),
+   *  optional node_type (default "monster"), objective ("damage" | "block"),
+   *  policy ("setup_first" | "all_in"), samples, turns, seed, optional
+   *  max_nodes_per_turn. Returns the report, or throws EngineRefusal. */
+  deckOutput(request) {
+    return Engine.#ok(this.#send(this.x.sts_deck_output, JSON.stringify(request)));
   }
 
   /** {entry, actions} (text) -> {final_digest}, or throws EngineRefusal. */

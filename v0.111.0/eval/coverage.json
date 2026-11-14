@@ -62,7 +62,7 @@
    }
   }
  },
- "certified": 594,
+ "certified": 596,
  "corpus": {
   "cells": {
    "ENCOUNTER.AEONGLASS_BOSS": {
@@ -1925,7 +1925,7 @@
    }
   }
  },
- "fixtures": 597,
+ "fixtures": 599,
  "generated_by": "sim/v0.111.0/eval/eval_coverage.py",
  "grid": {
   "boss": [
@@ -2467,7 +2467,7 @@
      },
      "IRONCLAD": {
       "captured": 26,
-      "certified_fixtures": 25,
+      "certified_fixtures": 26,
       "state": "certified"
      },
      "NECROBINDER": {

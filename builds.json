@@ -7,6 +7,13 @@
     "revoked": "terminal, per revision, retained for auditability; a corrected successor is a new revision"
   },
   "builds": {
+    "v0.113.0": {
+      "state": "pending",
+      "bundle": null,
+      "game_commit": "16ac0fe3",
+      "dll_sha256": "d009478a54a9b7c2396924a89618c50f9dcbf1503ee3fdb1e8d4aeee3bd66f24",
+      "evidence": "DLL archived 2026-11-13 (sim/dll-archive/index.json). #4181 forked the engine to sim/v0.113.0/engine with regenerated data artifacts (mcr_tables, canonical_vars, dll_content, the card censuses), verified seeding and the child-Rng shuffle against the first v0.113.0 capture, and ported the changed content. Still missing for admission: the classified version-impact triage (#4182, partial), a harness oracle corpus and a green certification census on v0.113.0 captures. Not admitted."
+    },
     "v0.111.0": {
       "state": "admitted",
       "bundle": "sim/v0.111.0/python",

@@ -52,6 +52,10 @@ TABLES_BY_VERSION = {
     "v0.109.0": _HERE / "mcr_tables_v0.109.1.json",
     "v0.109.1": _HERE / "mcr_tables_v0.109.1.json",
     "v0.110.1": _HERE / "mcr_tables_v0.110.1.json",
+    # A newer build's tables live beside the crate that consumes them (P2,
+    # solver/VERSION_BUMP_RUNBOOK.md), still inside sim/.
+    "v0.113.0": _HERE.parents[1] / "v0.113.0" / "engine" / "data"
+                / "mcr_tables.v0.113.0.json",
 }
 
 _TABLE_CACHE = {}
@@ -309,7 +313,15 @@ class McrDecoder:
             "test_subject_kills": r.i(32),
             "freed_repy": r.boolean(),
         }
+        # v0.113.0 SerializableExtraRunFields::Serialize (RVA 0x44265)
+        # appends UsedDebugCommand, a bool, after FreedRepy.
+        if self.v >= (0, 113):
+            out["extra_fields"]["used_debug_command"] = r.boolean()
         out["num_reloads"] = r.i(32)
+        # v0.113.0 SerializableRun::Serialize (RVA 0x40b9c) ends with
+        # IsCustomGame, a bool, after the reload count.
+        if self.v >= (0, 113):
+            out["is_custom_game"] = r.boolean()
         return out
 
     def act_model(self):
@@ -394,7 +406,11 @@ class McrDecoder:
         r = self.r
         out = {"reward_type": r.i(32),
                "predetermined_model_id": self.full_model_id()}
-        if out["reward_type"] == 6:  # special card reward embeds the card
+        # The special-card reward embeds the card. v0.113.0 inserted
+        # CardUpgradeReward into RewardType, so SerializableReward::Serialize
+        # (RVA 0x44e48) compares against 7 where v0.111.0 compared against 6.
+        special = 7 if self.v >= (0, 113) else 6
+        if out["reward_type"] == special:
             out["special_card"] = self.card()
         out["gold_amount"] = r.i(32)
         out["was_gold_stolen_back"] = r.boolean()
@@ -423,13 +439,7 @@ class McrDecoder:
             "odds": {"card_rarity_odds_value": r.f32(),
                      "potion_reward_odds_value": r.f32()},
             "relic_grab_bag": self.relic_grab_bag(),
-            "extra_fields": {
-                "card_shop_removals_used": r.i(32),
-                "wongo_points": r.i(32),
-                "cccombo_badge_unlocked": r.boolean(),
-                "damage_dealt": r.i(32),
-                "debuffs_applied": r.i(32),
-            },
+            "extra_fields": self.extra_player_fields(),
             "unlock_state": {
                 "unlocked_epochs": [self.epoch_id()
                                     for _ in range(r.i(32))],
@@ -442,6 +452,21 @@ class McrDecoder:
             "discovered_potions": self.full_model_id_list(),
             "discovered_relics": self.full_model_id_list(),
         }
+        return out
+
+    def extra_player_fields(self):
+        r = self.r
+        out = {
+            "card_shop_removals_used": r.i(32),
+            "wongo_points": r.i(32),
+            "cccombo_badge_unlocked": r.boolean(),
+            "damage_dealt": r.i(32),
+            "debuffs_applied": r.i(32),
+        }
+        # v0.113.0 SerializableExtraPlayerFields::Serialize (RVA 0x3ff34)
+        # appends IsPlayingRotatingCharacter, a bool.
+        if self.v >= (0, 113):
+            out["is_playing_rotating_character"] = r.boolean()
         return out
 
     def card(self):
@@ -586,6 +611,11 @@ class McrDecoder:
             "card_choices": self.list_of(self.card_choice_history),
             "relic_choices": self.list_of(self.model_choice_history),
             "potion_choices": self.list_of(self.model_choice_history),
+            # v0.113.0 PlayerMapPointHistoryEntry::Serialize (RVA 0x4d774)
+            # writes BlitzMerchantChoices (32-bit count) between the potion
+            # choices and PotionDiscarded.
+            **({"blitz_merchant_choices": self.list_of(
+                self.blitz_merchant_history)} if self.v >= (0, 113) else {}),
             "potions_discarded": self.model_entry_list(),
             "potions_used": self.model_entry_list(),
             "cards_removed": self.list_of(self.card),
@@ -639,6 +669,16 @@ class McrDecoder:
 
     def card_choice_history(self):
         return {"card": self.card(), "picked": self.r.boolean()}
+
+    def blitz_merchant_history(self):
+        # BlitzMerchantHistoryEntry::Serialize, v0.113.0 RVA 0x5c260: the
+        # entry type (WriteEnum), wasPicked, then a presence bool and, when
+        # set, the full model id.
+        r = self.r
+        out = {"type": self.enum("BlitzMerchantEntryType"),
+               "picked": r.boolean()}
+        out["model_id"] = self.full_model_id() if r.boolean() else None
+        return out
 
     def model_choice_history(self):
         return {"id": self.model_entry(), "picked": self.r.boolean()}
@@ -833,9 +873,20 @@ class McrDecoder:
             "potions": self.list_of(self.model_entry),
             "relics": self.list_of(self.relic),
             "orbs": self.list_of(self.orb_state),
+            # v0.113.0 NetFullCombatState/PlayerState::Serialize writes the
+            # Fool's arrow slots (32-bit count) between orbs and rngSet.
+            **({"arrows": self.list_of(self.arrow_slot_state)}
+               if self.v >= (0, 113) else {}),
             "player_rng": self.player_rng_set(),
             "relic_grab_bag": self.relic_grab_bag(),
         }
+
+    def arrow_slot_state(self):
+        # NetFullCombatState/ArrowSlotState::Serialize (v0.113.0): the
+        # arrowStatus as a raw int32, then destroyAfterImpaled.
+        r = self.r
+        return {"arrow_status": r.i(32),
+                "destroy_after_impaled": r.boolean()}
 
     def orb_state(self):
         # OrbState.Serialize, RVA 0x4229c9

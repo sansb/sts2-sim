@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sts2_rng import (GAME_BUILD_V0_109, MASK64, Rng,
+from sts2_rng import (GAME_BUILD_V0_109, GAME_BUILD_V0_113_0, MASK64, Rng,
                       deterministic_hash_code_v109, seeding_scheme)
 
 # ---------------------------------------------------------------------------
@@ -103,6 +103,22 @@ CHARACTER_UNLOCK_EPOCHS: tuple[str, ...] = (
 )
 ALL_CHARACTER_COUNT = 5
 
+# v0.113.0 added a sixth character. ModelDb::get_AllCharacters (v0.113.0 RVA
+# 0x86fe2) builds a 6-element array ending in Character<Fool>, and
+# UnlockState::get_Characters (v0.113.0 RVA 0xd2cc, IL_0067-007a) removes Fool
+# unless IsEpochRevealed<Fool1Epoch>; the other four gates are unchanged.
+# The epoch's save id is FOOL1_EPOCH (progress.save, v0.113.0).
+CHARACTER_UNLOCK_EPOCHS_V0_113: tuple[str, ...] = (
+    CHARACTER_UNLOCK_EPOCHS + ("FOOL1_EPOCH",))
+ALL_CHARACTER_COUNT_V0_113 = 6
+
+
+def _character_gates(build: str) -> tuple[tuple[str, ...], int]:
+    """(gated character epochs, ModelDb.AllCharacters count) for a build."""
+    if build == GAME_BUILD_V0_113_0:
+        return CHARACTER_UNLOCK_EPOCHS_V0_113, ALL_CHARACTER_COUNT_V0_113
+    return CHARACTER_UNLOCK_EPOCHS, ALL_CHARACTER_COUNT
+
 
 @dataclass(frozen=True)
 class NeowOptions:
@@ -123,6 +139,11 @@ class NeowOptions:
                 f"| {self.curse} (curse)")
 
 
+#: Builds whose seeding is verified but whose Neow option code is not.
+#: v0.113.0 was re-read for #4181 (see generate_neow_options) and left the set.
+_NEOW_UNREVIEWED_BUILDS: frozenset[str] = frozenset()
+
+
 def event_rng(seed_string: str, *, slot_index: int = 0,
               entry: str = "NEOW",
               build: str = GAME_BUILD_V0_109) -> Rng:
@@ -133,7 +154,18 @@ def event_rng(seed_string: str, *, slot_index: int = 0,
     EventModel::get_IsShared (RVA 0x22c1b9) returns false and Neow does not
     override it, so the slot index is always added.
     Rng::.ctor(ulong) (RVA 0x61b81) seeds MegaRandom directly, counter 0.
+
+    v0.113.0: EventModel/<BeginEvent>d__30::MoveNext (RVA 0x35ad28) is
+    identical to the v0.111.0 body apart from the state machine's
+    renumbering (d__28 -> d__30), and EventModel::get_IsShared (RVA 0x85ea8)
+    still returns false, so the event seed is unchanged.
     """
+    if build in _NEOW_UNREVIEWED_BUILDS:
+        raise NotImplementedError(
+            f"Neow option generation is not re-read for {build}: v0.113.0 "
+            "changed Neow's body and moved the Ancients' option pools to "
+            "AncientEventModel.GetOptionsFromThreePools (#4181). Its seeding "
+            "is verified, so this refusal is about the options, not the RNG")
     if seeding_scheme(build) != "v109":
         raise NotImplementedError(
             f"Neow option generation has only been IL-read against v0.109 "
@@ -148,12 +180,33 @@ def event_rng(seed_string: str, *, slot_index: int = 0,
 
 def _is_allowed_at_neow(relic_id: str, *, player_count: int,
                         unlocked_epochs: frozenset[str],
-                        scroll_boxes_allowed: bool | None) -> bool:
+                        scroll_boxes_allowed: bool | None,
+                        build: str = GAME_BUILD_V0_109) -> bool:
     """RelicModel::IsAllowedAtNeow (RVA 0x2309e7) = IsAllowed(RunState),
     plus the two relics that override IsAllowedAtNeow itself.
 
     RelicModel::IsAllowed (RVA 0x2309e4) is `return true`; only three
     relics in the Neow pools override it, all on player count.
+
+    v0.113.0: RelicModel::IsAllowedAtNeow (RVA 0x8a90c) still returns
+    IsAllowed(RunState), now a non-virtual `call`. RelicModel::IsAllowed
+    (RVA 0x8a8bc) gained two list filters ahead of the virtual
+    IsAllowedInternal (RVA 0x8a909, `return true`):
+      IL_000c-0028  GameMode == Blitz (4) && RelicLists.notAllowedInBlitz
+                    contains the relic -> false. generate_neow_options
+                    refuses every non-standard game mode on v0.113.0, so
+                    this filter never applies here.
+      IL_0029-0044  IsLateInAct3(runState) && RelicLists.notAllowedLateInAct3
+                    contains the relic -> false. RelicModel::IsLateInAct3
+                    (RVA 0x8a91c) outside Blitz is TotalFloor >= 41 (solo) or
+                    >= 38 (multiplayer), IL_000c-0020 and IL_0046-0052; Neow
+                    is the first room of the run, so it is always false here.
+    The three player-count overrides moved verbatim from IsAllowed to
+    IsAllowedInternal: SilverCrucible (RVA 0xa37d1), WingedBoots
+    (RVA 0xa6591), MassiveScroll (RVA 0x9e70e). Kaleidoscope::IsAllowedAtNeow
+    (RVA 0x9d3d4) and ScrollBoxes::IsAllowedAtNeow / CanGenerateBundles
+    (RVA 0xa2d32 / 0xa2d8c) have unchanged bodies, but Kaleidoscope's
+    comparison now counts six characters (see _character_gates).
     """
     # SilverCrucible::IsAllowed (0x24794d), WingedBoots::IsAllowed (0x24a372)
     if relic_id in ("RELIC.SILVER_CRUCIBLE", "RELIC.WINGED_BOOTS"):
@@ -164,10 +217,11 @@ def _is_allowed_at_neow(relic_id: str, *, player_count: int,
     # Kaleidoscope::IsAllowedAtNeow (0x241858): base && every character's
     # card pool is unlocked, i.e. UnlockState.Characters covers all five.
     if relic_id == "RELIC.KALEIDOSCOPE":
+        gated, total = _character_gates(build)
         unlocked_chars = 1 + sum(  # Ironclad is ungated
-            1 for epoch in CHARACTER_UNLOCK_EPOCHS
+            1 for epoch in gated
             if epoch in unlocked_epochs)
-        return unlocked_chars == ALL_CHARACTER_COUNT
+        return unlocked_chars == total
     # ScrollBoxes::IsAllowedAtNeow (0x246e96) = CanGenerateBundles(player)
     # && base. CanGenerateBundles (0x246ef0) needs the character's
     # epoch-filtered, multiplayer-constrained card pool to hold >= 4 cards
@@ -194,6 +248,7 @@ def generate_neow_options(seed_string: str, *,
                           | list[str] | tuple[str, ...] = (),
                           scroll_boxes_allowed: bool | None = None,
                           modifiers: tuple = (),
+                          game_mode: str = "standard",
                           build: str = GAME_BUILD_V0_109) -> NeowOptions:
     """Reproduce Neow::GenerateInitialOptions (RVA 0x2766e0).
 
@@ -205,7 +260,32 @@ def generate_neow_options(seed_string: str, *,
       4. Neow's Talisman / Pomander NextBool                      (1 draw)
       5. UnstableShuffle over the whole positive pool     (len - 1 draws)
     then Take(2) from the shuffled positives and append the curse.
+
+    v0.113.0 (Neow::GenerateInitialOptions RVA 0xd5f80): the blessing body
+    from IL_0087 on is the v0.111.0 body verbatim, with the same pools
+    (get_PositiveOptions RVA 0xd59f0, get_CurseOptions RVA 0xd5b20, the six
+    coin-flip getters RVA 0xd5ad2-0xd5b13, all in the same order) and the
+    same predicates b__35_0..b__35_7. The only change to the draw is step 5:
+    ListExtensions.UnstableShuffle now takes one NextUnsignedLong off the
+    event Rng and shuffles on a child Rng, which Rng.shuffle does for this
+    build. Two early returns now precede the blessings, and neither draws:
+    a BlitzRunModel in RunState.RunModels returns the single BLITZ option
+    (IL_000c-0067), and a non-empty RunState.Modifiers returns
+    Neow::GenerateNeowModifiers (IL_0068-0086), the old modifier path moved
+    into its own method (RVA 0xd626c). Both are refused below.
+    ``game_mode`` is read only for v0.113.0.
     """
+    if build == GAME_BUILD_V0_113_0 and game_mode.lower() != "standard":
+        # The save records GameMode, not RunState.RunModels, so the link
+        # between GameMode.Blitz and a BlitzRunModel is unread; Blitz also
+        # filters RelicLists.notAllowedInBlitz in RelicModel::IsAllowed.
+        # Daily and Dread have not been checked against this body.
+        raise NotImplementedError(
+            f"game mode {game_mode!r} on v0.113.0: Neow returns the Blitz "
+            "option when a BlitzRunModel is present (GenerateInitialOptions "
+            "IL_000c), and RelicModel::IsAllowed filters "
+            "RelicLists.notAllowedInBlitz when GameMode is Blitz; only "
+            "standard runs are modeled")
     if modifiers:
         # GenerateInitialOptions branches to an entirely different path when
         # RunState.Modifiers is non-empty: it offers ModifierModel-generated
@@ -222,7 +302,7 @@ def generate_neow_options(seed_string: str, *,
     def allowed(relic_id: str) -> bool:
         return _is_allowed_at_neow(
             relic_id, player_count=player_count, unlocked_epochs=epochs,
-            scroll_boxes_allowed=scroll_boxes_allowed)
+            scroll_boxes_allowed=scroll_boxes_allowed, build=build)
 
     # curses.RemoveAll(b__35_0) then Rng.NextItem(curses)
     curses = [r for r in CURSE_OPTIONS if allowed(r)]
@@ -275,6 +355,7 @@ def options_from_save(save: dict, *,
         unlocked_epochs=frozenset(unlock.get("unlocked_epochs") or ()),
         scroll_boxes_allowed=scroll_boxes_allowed,
         modifiers=tuple(save.get("modifiers") or ()),
+        game_mode=str(save.get("game_mode") or "standard"),
         build=build,
     )
 

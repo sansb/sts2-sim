@@ -23,6 +23,11 @@ Core sim/solver will be forked per game build (`vX.Y.Z/`).
 - `v0.111.0/python/`: python tooling: `.run` parsing, RNG and map
   reconstruction, `.mcr` decoding, and replay/review adapters
 - `v0.111.0/eval/`: eval fixtures
+- `v0.113.0/engine/`: the engine ported to game build v0.113.0 (the Fool and
+  the v0.113.0 balance changes). **In progress:** `builds.json` does not admit
+  v0.113.0 yet, it has no eval fixtures, and some test pins are derived from
+  the engine itself until they are re-recorded against the game. Use
+  `v0.111.0/` for certified results.
 - `builds.json`: game build manifest
 - `dll-archive/`: tools for archiving dlls locally
 - `meta/`: versioning stuff
@@ -38,13 +43,13 @@ cargo build --release
 
 The census replays captured fights (`.mcr` files, currently dumped from live games via the RelayTheSpire companion mod) through the release binary and compares sim actions with game actions.
 
-The 597 eval fixtures under `v0.111.0/eval/fights/` each include the raw capture and its entry save (`capture.mcr.gz`, `entry.save.gz`), so you can re-run their certification against the game's own checksums from this repo:
+The 599 eval fixtures under `v0.111.0/eval/fights/` each include the raw capture and its entry save (`capture.mcr.gz`, `entry.save.gz`), so you can re-run their certification against the game's own checksums from this repo:
 
 ```bash
 python3 v0.111.0/engine/tools/eval_suite.py census --fixtures
 ```
 
-That reproduces 594 certified of 597 fixtures (the other 3 are refusal fixtures), and exits non-zero if it doesn't. `v0.111.0/eval/README.md` has the details.
+That reproduces 596 certified of 599 fixtures (the other 3 are refusal fixtures), and exits non-zero if it doesn't. `v0.111.0/eval/README.md` has the details.
 
 The sim currently replays 1,196 of 1,206 captured fights from my personal census correctly. That larger corpus is not in the repo; the fixtures are selected from it. To run the census over your own captures:
 

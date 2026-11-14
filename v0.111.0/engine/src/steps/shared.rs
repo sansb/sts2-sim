@@ -1277,6 +1277,20 @@ pub(crate) fn energy_next_turn(ctx: &mut StepCtx<'_>) -> Result<(), EngineRefusa
 /// Segment still pays. Python `_should_monster_death_trigger_fatal` (frozen, deleted #2827),
 /// `gain_player_max_hp`, `gain_player_gold`, and
 /// `_run_steps_inner` carry the same ordering and conjunction.
+///
+/// **Feed reads its Max HP after the attack (#4077).** `Feed/<OnPlay>d__9::
+/// MoveNext` (RVA `0x39d834`) takes the attack's result at IL_0115 and only
+/// then reads `DynamicVars.MaxHp.IntValue` (IL_0184-IL_018e) for `GainMaxHp`
+/// (IL_0198). If the hit kills Magi Knight, the last Dampen caster,
+/// `DampenPower::AfterRemoved` (RVA `0xa1290`, IL_000c-IL_004d) has already
+/// run `CardCmd.Upgrade` on every downgraded card, this Feed included, so a
+/// Feed+ played while dampened pays Feed+'s 4, not the base 3. The damage was
+/// read at IL_0077-IL_0081, before the attack, so it stays the played 10. Hand
+/// of Greed reads its gold before its attack (`HandOfGreed/<OnPlay>d__10::
+/// MoveNext` RVA `0x3a35f4`, IL_00c8 against `Execute` at IL_0104), so its
+/// reward stays the played one. The re-read accepts exactly Anger's
+/// transition (`anger_exact`): the Dampen row for this uid at old level 1,
+/// consumed (Dampen gone), and the live atom that row's `old_atom`.
 pub(crate) fn fatal_attack_reward_exact(ctx: &mut StepCtx<'_>) -> Result<(), EngineRefusal> {
     #[derive(Clone, Copy)]
     enum Reward {
@@ -1290,6 +1304,8 @@ pub(crate) fn fatal_attack_reward_exact(ctx: &mut StepCtx<'_>) -> Result<(), Eng
         target: usize,
         target_uid: u32,
         should_trigger_fatal: bool,
+        /// Feed L0 only: the atom Dampen restores this physical card to.
+        dampen_restored_atom: Option<crate::catalog::CardAtom>,
     }
 
     if ctx.selection.is_some() || ctx.x_value != 0 {
@@ -1396,6 +1412,20 @@ pub(crate) fn fatal_attack_reward_exact(ctx: &mut StepCtx<'_>) -> Result<(), Eng
         target,
         target_uid: monster.uid,
         should_trigger_fatal,
+        dampen_restored_atom: if matches!(
+            (ctx.spec.identity.id, ctx.spec.identity.upgrade),
+            (CardId::Feed, 0)
+        ) {
+            ctx.state.card_states.dampen().and_then(|dampen| {
+                dampen
+                    .cards
+                    .iter()
+                    .find(|row| row.uid == ctx.source_uid && row.old_level == 1)
+                    .map(|row| row.old_atom)
+            })
+        } else {
+            None
+        },
     };
 
     fn apply(ctx: &mut StepCtx<'_>, plan: Plan) -> Result<(), EngineRefusal> {
@@ -1417,7 +1447,12 @@ pub(crate) fn fatal_attack_reward_exact(ctx: &mut StepCtx<'_>) -> Result<(), Eng
             return Ok(());
         }
         match plan.reward {
-            Reward::MaxHp(amount) => {
+            Reward::MaxHp(played) => {
+                let amount = if feed_restored_by_dampen(ctx, plan.dampen_restored_atom)? {
+                    4
+                } else {
+                    played
+                };
                 // `GainMaxHp` (`0x3eb2f0`): `SetMaxHp` (IL_005b), then `Heal`
                 // (IL_010b), whose `AfterCurrentHpChanged` reaches Red Skull
                 // with both new values (#3044).
@@ -1454,6 +1489,45 @@ pub(crate) fn fatal_attack_reward_exact(ctx: &mut StepCtx<'_>) -> Result<(), Eng
     };
     apply(&mut probe_ctx, plan)?;
     apply(ctx, plan)
+}
+
+/// Whether Dampen restored this dampened Feed to Feed+ during its attack
+/// (see [`fatal_attack_reward_exact`]). `restored_atom` is the Dampen row's
+/// `old_atom` for this uid at old level 1, read before the attack.
+pub(crate) fn feed_restored_by_dampen(
+    ctx: &StepCtx<'_>,
+    restored_atom: Option<crate::catalog::CardAtom>,
+) -> Result<bool, EngineRefusal> {
+    let Some(restored_atom) = restored_atom else {
+        return Ok(false);
+    };
+    if ctx.state.card_states.dampen().is_some() {
+        return Ok(false);
+    }
+    let (pile, index) = crate::engine::play::unique_live_card_location(ctx.state, ctx.source_uid)?
+        .ok_or(EngineRefusal::ActiveCardNotUnique {
+            uid: ctx.source_uid,
+            matches: 0,
+        })?;
+    let live = ctx.state.piles.get(pile).as_slice()[index].atom;
+    let identity = ctx
+        .catalog
+        .spec(live)
+        .ok_or(EngineRefusal::UnknownAtom(live))?
+        .identity;
+    if identity == ctx.spec.identity {
+        return Ok(false);
+    }
+    if live != restored_atom
+        || identity.id != CardId::Feed
+        || identity.upgrade != 1
+        || identity.enchantment != ctx.spec.identity.enchantment
+    {
+        return Err(EngineRefusal::MalformedArgs(
+            "fatal_attack_reward_exact restored source",
+        ));
+    }
+    Ok(true)
 }
 
 /// `("generate_fixed_shivs", count)` — create canonical L0 Shivs one by one.
@@ -6934,5 +7008,87 @@ mod tests {
         let document = HotBoundary::try_to_canonical(&state, &catalog).unwrap();
         let reloaded = HotBoundary::from_canonical(&document, &catalog).unwrap();
         assert_eq!(reloaded, state);
+    }
+
+    /// #4077: each branch of Feed's post-attack re-read. Only the consumed
+    /// Dampen row for this uid, restoring exactly its recorded atom, pays
+    /// Feed+; an unchanged card pays the played amount; any other drift
+    /// refuses.
+    #[test]
+    fn feed_reread_accepts_only_a_consumed_dampen_restore() {
+        let mut builder = CatalogBuilder::new();
+        let l0 = builder
+            .intern(CardIdentity {
+                id: CardId::Feed,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .unwrap();
+        let l1 = builder
+            .intern(CardIdentity {
+                id: CardId::Feed,
+                upgrade: 1,
+                enchantment: None,
+            })
+            .unwrap();
+        let other = builder
+            .intern(CardIdentity {
+                id: CardId::Anger,
+                upgrade: 1,
+                enchantment: None,
+            })
+            .unwrap();
+        let catalog = builder.build();
+        let spec = *catalog.spec(l0).unwrap();
+        let args = [
+            CompiledArg::I(10),
+            CompiledArg::Word(StepWord::MaxHp),
+            CompiledArg::I(3),
+        ];
+        let run = |live: crate::catalog::CardAtom,
+                   dampen_live: bool,
+                   restored: Option<crate::catalog::CardAtom>| {
+            let mut state = HotState::at_defaults();
+            state.next_card_uid = 8;
+            state.piles.set(
+                PileId::Play,
+                crate::hot::HotPile::from_cards(vec![HotCard {
+                    uid: 7,
+                    atom: live,
+                    flags: 0,
+                }]),
+            );
+            if dampen_live {
+                state.card_states.set_dampen(Some(crate::hot::DampenState {
+                    caster_uid: 2,
+                    cards: Vec::new(),
+                }));
+            }
+            let mut events = Vec::new();
+            let ctx = StepCtx {
+                state: &mut state,
+                catalog: &catalog,
+                spec: &spec,
+                source_uid: 7,
+                target: Some(0),
+                selection: None,
+                x_value: 0,
+                args: &args,
+                events: &mut events,
+            };
+            feed_restored_by_dampen(&ctx, restored)
+        };
+        assert_eq!(run(l1, false, Some(l1)), Ok(true));
+        assert_eq!(run(l1, false, None), Ok(false));
+        assert_eq!(run(l1, true, Some(l1)), Ok(false));
+        assert_eq!(run(l0, false, Some(l1)), Ok(false));
+        for (live, restored) in [(l1, l0), (other, other)] {
+            assert_eq!(
+                run(live, false, Some(restored)),
+                Err(EngineRefusal::MalformedArgs(
+                    "fatal_attack_reward_exact restored source"
+                ))
+            );
+        }
     }
 }

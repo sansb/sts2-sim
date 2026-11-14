@@ -4336,7 +4336,27 @@ pub(crate) fn after_hand_flushed(
     Ok(())
 }
 
-/// Charon's Ashes is the first player-relic `AfterCardExhausted` body.
+/// The relics whose bodies [`after_card_exhausted`] walks, in the fixed
+/// sequence an unvouched inventory runs ([`relic_walk_order`]).
+const AFTER_CARD_EXHAUSTED_RELIC_DISPATCH: [RelicId; 3] = [
+    RelicId::RelicCharonsAshes,
+    RelicId::RelicForgottenSoul,
+    RelicId::RelicBurningSticks,
+];
+
+/// The player-relic `AfterCardExhausted` bodies.
+///
+/// `Hook/<AfterCardExhausted>d__13::MoveNext` (v0.111.0 RVA `0x3cc914`)
+/// takes `IterateCombatHookListeners` once (`IL_001d`) and awaits each
+/// listener's body in turn, so Charon's Ashes, Forgotten Soul and Burning
+/// Sticks run in `Player.Relics` order on a vouched inventory (#4077;
+/// [`relic_walk_order`] has the listener-list IL). The order is observable:
+/// a hit that ends the combat (Charon's 3, Forgotten Soul's 1) leaves a later
+/// body nothing to do, so Burning Sticks after a lethal Forgotten Soul copies
+/// nothing, and before it copies the Skill first; Forgotten Soul's random
+/// target is rolled over the enemies Charon's Ashes left alive. An unvouched
+/// inventory owning two of them still refuses by name in admission. Joss
+/// Paper's counter keeps its place after the three.
 pub(crate) fn after_card_exhausted(
     catalog: &Catalog,
     state: &mut HotState,
@@ -4347,53 +4367,60 @@ pub(crate) fn after_card_exhausted(
     if state.history.over {
         return Ok(());
     }
-    if catalog.hooks().owns(RelicId::RelicCharonsAshes) {
-        let targets = super::damage::alive_targets(state);
-        for target in targets {
-            if state.history.over {
-                break;
+    for relic in relic_walk_order(catalog, &AFTER_CARD_EXHAUSTED_RELIC_DISPATCH) {
+        if state.history.over {
+            break;
+        }
+        match relic {
+            RelicId::RelicCharonsAshes => {
+                let targets = super::damage::alive_targets(state);
+                for target in targets {
+                    if state.history.over {
+                        break;
+                    }
+                    super::damage::damage_monster_with_catalog(
+                        state,
+                        catalog,
+                        target,
+                        DotNetDecimal::from_i64(3),
+                        false,
+                        true,
+                        events,
+                    )?;
+                }
+                crate::coverage::record_relic(RelicId::RelicCharonsAshes);
             }
-            super::damage::damage_monster_with_catalog(
-                state,
-                catalog,
-                target,
-                DotNetDecimal::from_i64(3),
-                false,
-                true,
-                events,
-            )?;
+            RelicId::RelicForgottenSoul => {
+                if let Some(target) = super::damage::roll_target(state)? {
+                    super::damage::damage_monster_with_catalog(
+                        state,
+                        catalog,
+                        target,
+                        DotNetDecimal::from_i64(1),
+                        false,
+                        true,
+                        events,
+                    )?;
+                }
+                crate::coverage::record_relic(RelicId::RelicForgottenSoul);
+            }
+            RelicId::RelicBurningSticks
+                if !state.fanouts.burning_sticks_used()
+                    && catalog.spec(card.atom).is_some_and(|spec| spec.is_skill) =>
+            {
+                super::cards::inject_generated_clones_bottom(
+                    state,
+                    catalog,
+                    card,
+                    1,
+                    PileId::Hand,
+                    events,
+                )?;
+                state.fanouts.set_burning_sticks_used(true);
+                crate::coverage::record_relic(RelicId::RelicBurningSticks);
+            }
+            _ => {}
         }
-        crate::coverage::record_relic(RelicId::RelicCharonsAshes);
-    }
-    if !state.history.over && catalog.hooks().owns(RelicId::RelicForgottenSoul) {
-        if let Some(target) = super::damage::roll_target(state)? {
-            super::damage::damage_monster_with_catalog(
-                state,
-                catalog,
-                target,
-                DotNetDecimal::from_i64(1),
-                false,
-                true,
-                events,
-            )?;
-        }
-        crate::coverage::record_relic(RelicId::RelicForgottenSoul);
-    }
-    if !state.history.over
-        && catalog.hooks().owns(RelicId::RelicBurningSticks)
-        && !state.fanouts.burning_sticks_used()
-        && catalog.spec(card.atom).is_some_and(|spec| spec.is_skill)
-    {
-        super::cards::inject_generated_clones_bottom(
-            state,
-            catalog,
-            card,
-            1,
-            PileId::Hand,
-            events,
-        )?;
-        state.fanouts.set_burning_sticks_used(true);
-        crate::coverage::record_relic(RelicId::RelicBurningSticks);
     }
     if !state.history.over && state.fanouts.joss_paper_cards_exhausted() >= 0 {
         // JossPaper/<AfterCardExhausted>d__25 (v0.111.0, RVA 0x3275a0)
@@ -7158,6 +7185,66 @@ mod tests {
     /// (#3635). An unvouched inventory in either order keeps the fixed
     /// Crossbow-first order, which admission refuses. Each enemy gets its 1
     /// Strength exactly once in every order.
+    /// #4077: the `AfterCardExhausted` relic bodies run in the recorded
+    /// order of a vouched inventory (`Hook/<AfterCardExhausted>d__13` RVA
+    /// `0x3cc914`, `IterateCombatHookListeners` at `IL_001d`). With the last
+    /// enemy at 1 HP, Forgotten Soul's hit ends the combat, so Burning Sticks
+    /// copies the exhausted Skill only when it comes first. An unvouched
+    /// inventory runs the fixed sequence (Forgotten Soul first), and
+    /// admission refuses it by name.
+    #[test]
+    fn exhaust_relics_run_in_recorded_order() {
+        let run = |order: [RelicId; 2], vouched: bool| {
+            let mut builder = CatalogBuilder::new();
+            let defend = builder
+                .intern(CardIdentity {
+                    id: CardId::DefendIronclad,
+                    upgrade: 0,
+                    enchantment: None,
+                })
+                .unwrap();
+            builder.intern_monster(MonsterKind::Toadpole).unwrap();
+            builder.set_relics_ordered(&order, vouched).unwrap();
+            let catalog = builder.build();
+            let mut state = HotState::at_defaults();
+            state.hp = 80;
+            state.max_hp = 80;
+            state.next_card_uid = 10;
+            state
+                .monsters_mut()
+                .push(HotMonster::new(MonsterKind::Toadpole, 1));
+            let card = HotCard {
+                uid: 3,
+                atom: defend,
+                flags: CARD_FLAG_DEFAULT_PHYSICAL_STATE,
+            };
+            after_card_exhausted(&catalog, &mut state, card, false, &mut Vec::new()).unwrap();
+            assert!(state.monsters[0].hp <= 0, "Forgotten Soul's 1 kills it");
+            assert!(state.history.over);
+            (
+                state.piles.get(PileId::Hand).len(),
+                state.fanouts.burning_sticks_used(),
+                catalog.hooks().dispatch_ordered(),
+            )
+        };
+        use RelicId::{RelicBurningSticks as STICKS, RelicForgottenSoul as SOUL};
+        assert_eq!(
+            run([STICKS, SOUL], true),
+            (1, true, true),
+            "Sticks first copies the Skill"
+        );
+        assert_eq!(
+            run([SOUL, STICKS], true),
+            (0, false, true),
+            "Soul first ends the combat"
+        );
+        assert_eq!(
+            run([STICKS, SOUL], false),
+            (0, false, false),
+            "unvouched: the fixed sequence, Soul first"
+        );
+    }
+
     #[test]
     fn brimstone_runs_on_its_recorded_side_of_crossbow() {
         use crate::catalog::RewardPool;

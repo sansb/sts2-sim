@@ -24,15 +24,21 @@ jobs:
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # v0.113.0 is the in-progress port (not admitted yet); its crate
+        # tests still run so a sync can't publish it broken.
+        build: ["v0.111.0", "v0.113.0"]
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain (pinned by rust-toolchain.toml)
         run: rustup show
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: v0.111.0/engine
+          workspaces: ${{ matrix.build }}/engine
       - name: Rust tests
-        working-directory: v0.111.0/engine
+        working-directory: ${{ matrix.build }}/engine
         run: cargo test --release --locked
 
   python:

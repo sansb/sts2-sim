@@ -195,12 +195,35 @@
   ]
  },
  "player": {
+  "after_energy_reset_order": [],
   "bag_draws": 2,
   "cards_drawn_combat": 7,
   "entropy_card_pool": "ironclad",
   "exact_piles": true,
   "fully_unlocked_potion_pool": true,
   "gold": 38,
+  "goopy_deck_links": [
+   [
+    6,
+    12
+   ],
+   [
+    11,
+    8
+   ],
+   [
+    28,
+    7
+   ],
+   [
+    29,
+    5
+   ],
+   [
+    30,
+    6
+   ]
+  ],
   "hp": 61,
   "inky_attack_damage": 0,
   "max_hp": 80,
@@ -288,8 +311,7 @@
    "SILENT6_EPOCH",
    "SILENT7_EPOCH",
    "UNDERDOCKS_EPOCH"
-  ],
-  "after_energy_reset_order": []
+  ]
  },
  "rng": {
   "ai": {

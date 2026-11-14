@@ -5,7 +5,9 @@
 //! leaves the old one valid, so undo is "go back to the old id" and a branch
 //! is "apply something else to it". Both are cheap because `HotState` is
 //! copy-on-write (#3412 measured a clone at about 15 ns). `search` runs the
-//! review worker's bounded search (#3419). `solve` and `replay` speak the existing `sts-sim-exact-solve-v1` wire, so a browser
+//! review worker's bounded search (#3419), and
+//! `ismcts` ranks a live state's moves from what the player can see (#3436).
+//! `solve` and `replay` speak the existing `sts-sim-exact-solve-v1` wire, so a browser
 //! solve and a server check (#3507) use the same request/response shape as
 //! the review worker.
 //!
@@ -45,9 +47,14 @@ use sts_sim::boundary::HotBoundary;
 use sts_sim::canonical::CanonicalStateV2;
 use sts_sim::catalog::Catalog;
 use sts_sim::engine::{self, Action};
+use sts_sim::entry::post_fight::{self, RoomType};
 use sts_sim::exact_solve_v1::{self, ExactSolveActionV1};
+use sts_sim::hidden::DrawKnowledge;
 use sts_sim::hot::HotState;
-use sts_sim::search::{SearchParams, search_document, search_document_holding};
+use sts_sim::ismcts::{self, Information, IsmctsParams};
+use sts_sim::search::{
+    Objective, SearchParams, search_document, search_document_holding, search_document_scored,
+};
 
 /// Bumped on any incompatible change to an export or a response shape.
 pub const API_VERSION: u32 = 1;
@@ -211,6 +218,59 @@ impl Engine {
         ok(json!({ "state": id, "digest": digest, "over": over, "events": events }))
     }
 
+    /// Information-set MCTS from a live state (`sts_sim::ismcts`, #3436): the
+    /// player's moves ranked from what they can observe, the draw order and
+    /// every stream's words sampled, never read. The player is taken to know
+    /// nothing of the draw pile beyond the document (`DrawKnowledge::none`):
+    /// knowledge gained earlier in the fight, such as a card they put on top,
+    /// is not carried between calls, which can only make the search more
+    /// cautious, never let it see a hidden card.
+    ///
+    /// Each root action's `rollout_mean` is a visit average under UCB
+    /// exploration and `rollout_mean_ci95` its sample interval, not a value
+    /// or a confidence interval for one (#3993); `win_rate` and
+    /// `mean_final_hp` are over the same iterations. Rank by `visits`.
+    pub fn ismcts(&self, id: u32, request: &str) -> String {
+        let request: IsmctsRequest = match serde_json::from_str(request) {
+            Ok(request) => request,
+            Err(error) => return refusal("malformed_request", error),
+        };
+        if !(1..=MAX_ISMCTS_ITERATIONS).contains(&request.iterations) {
+            return refusal(
+                "malformed_request",
+                format!("iterations must be 1..={MAX_ISMCTS_ITERATIONS}"),
+            );
+        }
+        let Some(held) = self.states.get(&id) else {
+            return unknown_state(id);
+        };
+        let mut params = IsmctsParams::new(Information::Hidden, request.iterations, request.seed);
+        if let Some(max_turns) = request.max_turns {
+            params.horizon = max_turns;
+        }
+        let result =
+            match ismcts::search(&held.state, &DrawKnowledge::none(), &held.catalog, &params) {
+                Ok(result) => result,
+                Err(error) => return refusal("ismcts_refused", format!("{error:?}")),
+            };
+        let wire = |action: Action| ExactSolveActionV1::from(action);
+        ok(json!({
+            "recommended": result.recommended.map(wire),
+            "iterations": result.iterations,
+            "transitions": result.transitions,
+            "nodes": result.nodes,
+            "refusals": result.refusals,
+            "root": result.root.iter().map(|stat| json!({
+                "action": wire(stat.action),
+                "visits": stat.visits,
+                "rollout_mean": stat.mean,
+                "rollout_mean_ci95": stat.ci95,
+                "win_rate": stat.win_rate,
+                "mean_final_hp": stat.mean_final_hp,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
     /// The state's canonical v2 document and digest. `document` is embedded
     /// as JSON; a host that needs it as text (to pass back into `load` or a
     /// solve request) should use [`Engine::project_text`].
@@ -224,6 +284,35 @@ impl Engine {
                 "digest": document.differential_digest(),
             })),
             Err(error) => refusal("projection_refused", error),
+        }
+    }
+
+    /// A won state written back into the node-entry save it was rooted from,
+    /// as the game's post-fight save (`sts_sim::entry::post_fight`, #4091).
+    /// The request is `{"save": <the save's text>, "room": "monster" |
+    /// "elite" | "boss"}`; the answer is `{"ok": {"save": <text>}}`, the same
+    /// JSON shape and key order as the save it was given.
+    pub fn post_fight_save(&self, id: u32, request: &str) -> String {
+        let request: PostFightRequest = match serde_json::from_str(request) {
+            Ok(request) => request,
+            Err(error) => return refusal("malformed_request", error),
+        };
+        let Some(room) = RoomType::parse(&request.room) else {
+            return refusal(
+                "malformed_request",
+                format!("room {:?} is not monster, elite or boss", request.room),
+            );
+        };
+        let Some(held) = self.states.get(&id) else {
+            return unknown_state(id);
+        };
+        let document = match HotBoundary::try_to_canonical(&held.state, &held.catalog) {
+            Ok(document) => document,
+            Err(error) => return refusal("projection_refused", error),
+        };
+        match post_fight::post_fight_save(&document, &request.save, room) {
+            Ok(save) => ok(json!({ "save": save })),
+            Err(error) => refusal(error.class(), error),
         }
     }
 
@@ -329,6 +418,15 @@ struct SearchRequest {
     max_potions: Option<u32>,
     #[serde(default)]
     hold_slots: Vec<u8>,
+    /// The run objective (#4077): HP-equivalent weights for what the fight
+    /// changes beyond itself. Absent, a win is ranked by end HP alone, as
+    /// it always was.
+    #[serde(default)]
+    objective: Option<Objective>,
+    /// Stop early at the next [`sts_cancel_searches`] after this epoch
+    /// ([`sts_search_epoch`]); absent, the search runs its whole budget.
+    #[serde(default)]
+    cancel_epoch: Option<u64>,
 }
 
 /// Run the review worker's bounded search (`sts_sim::search`, UCT or random
@@ -342,10 +440,19 @@ pub fn search(request: &str) -> String {
     };
     let mut params = SearchParams::new(&request.mode, request.seed, request.seconds);
     params.horizon = request.max_turns;
+    params.cancel_epoch = request.cancel_epoch;
     if let Some(max_playouts) = request.max_playouts {
         params.max_playouts = max_playouts;
     }
-    let report = if request.max_potions.is_none() && request.hold_slots.is_empty() {
+    let report = if let Some(objective) = &request.objective {
+        search_document_scored(
+            &request.entry,
+            &params,
+            request.max_potions,
+            &request.hold_slots,
+            Some(objective),
+        )
+    } else if request.max_potions.is_none() && request.hold_slots.is_empty() {
         search_document(&request.entry, &params)
     } else {
         search_document_holding(
@@ -360,6 +467,22 @@ pub fn search(request: &str) -> String {
         Err(error) => refusal("search_refused", error),
     }
 }
+
+/// One `ismcts` request: the iteration budget, the policy seed, and the turn
+/// past which a line counts as a non-win (`IsmctsParams::horizon`, 30 when
+/// absent).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IsmctsRequest {
+    iterations: u64,
+    seed: u64,
+    #[serde(default)]
+    max_turns: Option<i16>,
+}
+
+/// One call's iteration ceiling: a page runs a budget as several calls, so
+/// each stays short enough to report between.
+const MAX_ISMCTS_ITERATIONS: u64 = 10_000_000;
 
 /// One `entry` request: the `sts-sim entry` flags the census uses, with the
 /// file's **text** in place of its path. Absent `opening` builds only the
@@ -380,6 +503,37 @@ struct EntryRequest {
     opening: bool,
     #[serde(default)]
     native_checkpoints: bool,
+    /// Leave one relic or deck card out of the entry facts before the
+    /// opening (#1139, `sts_sim::entry::without`). Needs `opening`.
+    #[serde(default)]
+    without: Option<WithoutRequest>,
+}
+
+/// The item a leave-one-out root leaves out: `{"relic": "RELIC.VAJRA"}`, or
+/// `{"card": {"id": "CARD.BASH", "upgrade_level": 1, "enchantment": null}}`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+enum WithoutRequest {
+    Relic(String),
+    Card(WithoutCard),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WithoutCard {
+    id: String,
+    #[serde(default)]
+    upgrade_level: i64,
+    #[serde(default)]
+    enchantment: Option<String>,
+}
+
+/// [`Engine::post_fight_save`]'s request.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PostFightRequest {
+    save: String,
+    room: String,
 }
 
 /// Build one fight's entry from a save's text: byte for byte what
@@ -389,6 +543,10 @@ struct EntryRequest {
 /// unadmitted build, both or neither input, checkpoints without an opening)
 /// is a `{"refusal": ...}`, as the CLI's exit-2 cases are. An *entry* refusal
 /// is the CLI's normal refusal document.
+///
+/// `without` (#1139) leaves one relic or deck card out before the opening and
+/// has no CLI flag: the root is the one `--opening` would print for a save
+/// without that item, under `sts_sim::entry::without`'s rules.
 #[must_use]
 pub fn entry(request: &str) -> String {
     use sts_sim::catalog::GameBuild;
@@ -420,6 +578,12 @@ pub fn entry(request: &str) -> String {
             );
         }
     };
+    if request.without.is_some() && (!request.opening || request.native_checkpoints) {
+        return refusal(
+            "without_needs_a_plain_opening",
+            "without needs opening, and records no native checkpoints",
+        );
+    }
     if request.native_checkpoints && !request.opening {
         return refusal(
             "native_checkpoints_need_an_opening",
@@ -438,7 +602,21 @@ pub fn entry(request: &str) -> String {
             mcr_first_checksum: None,
             record_native_checkpoints: request.native_checkpoints,
         };
-        sts_sim::entry::build_root_with(&entry_request, &options).to_json()
+        match request.without {
+            None => sts_sim::entry::build_root_with(&entry_request, &options).to_json(),
+            Some(without) => {
+                use sts_sim::entry::without::Omission;
+                let omission = match without {
+                    WithoutRequest::Relic(id) => Omission::Relic(id),
+                    WithoutRequest::Card(card) => Omission::Card {
+                        id: card.id,
+                        upgrade_level: card.upgrade_level,
+                        enchantment: card.enchantment,
+                    },
+                };
+                sts_sim::entry::build_root_without(&entry_request, &options, &omission).to_json()
+            }
+        }
     } else {
         sts_sim::entry::build(&entry_request).to_json()
     };
@@ -501,6 +679,28 @@ thread_local! {
     static OUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Run one export's body, answering a panic with an `engine_panic` refusal
+/// instead of letting it cross the C ABI.
+///
+/// The wasm build keeps `panic = "abort"`, where this is a plain call. A
+/// native host that loads the engine in-process (the CuckChair mod, #4077)
+/// builds with `panic = "unwind"`, so an engine bug hands the host a refusal
+/// rather than aborting the host's process. A host should treat the request
+/// as failed and stop using the fight it belonged to.
+fn guarded(body: impl FnOnce() -> String) -> String {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(text) => text,
+        Err(payload) => {
+            let detail = payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "a panic with no message".to_owned());
+            refusal("engine_panic", detail)
+        }
+    }
+}
+
 fn answer(text: String) -> u32 {
     OUT.with(|out| {
         let mut out = out.borrow_mut();
@@ -547,44 +747,68 @@ pub extern "C" fn sts_api_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_load(ptr: *mut u8, len: u32) -> u32 {
     let document = take(ptr, len);
-    answer(ENGINE.with(|engine| engine.borrow_mut().load(&document)))
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow_mut().load(&document))
+    }))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_legal(id: u32) -> u32 {
-    answer(ENGINE.with(|engine| engine.borrow().legal(id)))
+    answer(guarded(|| ENGINE.with(|engine| engine.borrow().legal(id))))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_apply(id: u32, ptr: *mut u8, len: u32) -> u32 {
     let action = take(ptr, len);
-    answer(ENGINE.with(|engine| engine.borrow_mut().apply(id, &action)))
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow_mut().apply(id, &action))
+    }))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_selected_uids(id: u32, ptr: *mut u8, len: u32) -> u32 {
     let action = take(ptr, len);
-    answer(ENGINE.with(|engine| engine.borrow().selected_uids(id, &action)))
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow().selected_uids(id, &action))
+    }))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_project(id: u32) -> u32 {
-    answer(ENGINE.with(|engine| engine.borrow().project(id)))
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow().project(id))
+    }))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_project_text(id: u32) -> u32 {
-    answer(ENGINE.with(|engine| engine.borrow().project_text(id)))
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow().project_text(id))
+    }))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_intents(id: u32) -> u32 {
-    answer(ENGINE.with(|engine| engine.borrow().intents(id)))
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow().intents(id))
+    }))
+}
+
+/// [`Engine::post_fight_save`] on state `id`, its request in an
+/// [`sts_alloc`] buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn sts_post_fight_save(id: u32, ptr: *mut u8, len: u32) -> u32 {
+    let request = take(ptr, len);
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow().post_fight_save(id, &request))
+    }))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_drop(id: u32) -> u32 {
-    answer(ENGINE.with(|engine| engine.borrow_mut().drop_state(id)))
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow_mut().drop_state(id))
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -595,32 +819,62 @@ pub extern "C" fn sts_live_states() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_solve(ptr: *mut u8, len: u32) -> u32 {
     let request = take(ptr, len);
-    answer(solve(&request))
+    answer(guarded(|| solve(&request)))
+}
+
+/// [`Engine::ismcts`] on state `id`, its request in an [`sts_alloc`] buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn sts_ismcts(id: u32, ptr: *mut u8, len: u32) -> u32 {
+    let request = take(ptr, len);
+    answer(guarded(|| {
+        ENGINE.with(|engine| engine.borrow().ismcts(id, &request))
+    }))
+}
+
+/// The search cancel epoch a cancellable search request names.
+#[unsafe(no_mangle)]
+pub extern "C" fn sts_search_epoch() -> u64 {
+    sts_sim::search::search_epoch()
+}
+
+/// Stop every running search that named the current epoch (they answer with
+/// their best so far and `"cancelled": true`); returns the new epoch.
+#[unsafe(no_mangle)]
+pub extern "C" fn sts_cancel_searches() -> u64 {
+    sts_sim::search::cancel_searches()
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_search(ptr: *mut u8, len: u32) -> u32 {
     let request = take(ptr, len);
-    answer(search(&request))
+    answer(guarded(|| search(&request)))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_entry(ptr: *mut u8, len: u32) -> u32 {
     let request = take(ptr, len);
-    answer(entry(&request))
+    answer(guarded(|| entry(&request)))
+}
+
+/// Deck output per turn (#4066): `sts_sim::deck_output::serve` over one JSON
+/// request, `{"ok": report}` or `{"refusal": ...}`.
+#[unsafe(no_mangle)]
+pub extern "C" fn sts_deck_output(ptr: *mut u8, len: u32) -> u32 {
+    let request = take(ptr, len);
+    answer(guarded(|| sts_sim::deck_output::serve(&request)))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_replay(ptr: *mut u8, len: u32) -> u32 {
     let request = take(ptr, len);
-    answer(replay(&request))
+    answer(guarded(|| replay(&request)))
 }
 
 /// `capture_summary` over a capture's raw bytes.
 #[unsafe(no_mangle)]
 pub extern "C" fn sts_capture_summary(ptr: *mut u8, len: u32) -> u32 {
     let mcr = take_bytes(ptr, len);
-    answer(capture_summary(&mcr))
+    answer(guarded(|| capture_summary(&mcr)))
 }
 
 /// `recorded_line` over an entry's text and a capture's raw bytes, each in
@@ -635,5 +889,29 @@ pub extern "C" fn sts_recorded_line(
 ) -> u32 {
     let entry = take(entry_ptr, entry_len);
     let mcr = take_bytes(mcr_ptr, mcr_len);
-    answer(recorded_line(&entry, &mcr, max_selection_answers))
+    answer(guarded(|| {
+        recorded_line(&entry, &mcr, max_selection_answers)
+    }))
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::guarded;
+
+    #[test]
+    fn a_panic_becomes_an_engine_panic_refusal() {
+        let text = guarded(|| panic!("boom at {}", 7));
+        let value: serde_json::Value = serde_json::from_str(&text).expect("refusal is JSON");
+        assert_eq!(value["refusal"]["code"], "engine_panic");
+        assert_eq!(value["refusal"]["detail"], "boom at 7");
+        assert_eq!(
+            guarded(|| panic!("static")),
+            super::refusal("engine_panic", "static")
+        );
+    }
+
+    #[test]
+    fn an_answer_passes_through() {
+        assert_eq!(guarded(|| "{\"ok\":1}".to_owned()), "{\"ok\":1}");
+    }
 }

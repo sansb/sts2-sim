@@ -379,6 +379,16 @@ pub(crate) fn believe_in_you_exact(ctx: &mut StepCtx<'_>) -> Result<(), EngineRe
 /// separately awaits owner Energy, command Draw, then
 /// `CreatureCmd::LoseMaxHp(..., isFromCard=true)` in that order.
 ///
+/// The Draw is a CardPlay-owned tail (#4102): `PlayerCmd::GainEnergy`
+/// IL_0047, then `CardPileCmd::Draw(choiceContext, Cards.BaseValue, Owner,
+/// false)` IL_00be, whose result is popped unread at IL_0118, then
+/// `LoseMaxHp(choiceContext, Owner.Creature, MaxHp.BaseValue, true)`
+/// IL_013b. A Stratagem reshuffle or a selecting Strike that Hellraiser
+/// AutoPlays inside that Draw parks it on the owning CardPlay
+/// (`play::draw_cardplay_owned_tail`), and the max-HP loss is its return
+/// program ([`resume_brightest_flame_after_draw`]). Off its own CardPlay
+/// frame (an inline AutoPlay child) it keeps the synchronous command Draw.
+///
 /// Python `_run_steps_inner` (frozen, deleted #2827) and `lose_player_max_hp` preserve the same order. Draw owns its per-card ending and
 /// hand-cap checks, but LoseMaxHp has no enclosing ending guard: even a draw
 /// listener that ends combat cannot suppress the cap loss. The nested props-14
@@ -444,13 +454,28 @@ pub(crate) fn brightest_flame_exact(ctx: &mut StepCtx<'_>) -> Result<(), EngineR
             .energy
             .checked_add(energy)
             .ok_or(EngineRefusal::CounterOverflow("brightest flame energy"))?;
-        draw_cards(
-            ctx.state,
-            ctx.catalog,
-            draw,
-            DrawSource::Command,
-            ctx.events,
-        )?;
+        let under_own_cardplay = matches!(
+            ctx.state.frames.top(),
+            Some(crate::frame::Frame::CardPlay { record })
+                if ctx.state.frames.card_play(record).is_some_and(|owner| {
+                    owner.uid == ctx.source_uid
+                        && owner.stage == crate::hot::CardPlayStage::Body
+                        && !owner.pending_choice
+                })
+        );
+        if under_own_cardplay {
+            if crate::engine::play::draw_cardplay_owned_tail(ctx, draw)? {
+                return Ok(());
+            }
+        } else {
+            draw_cards(
+                ctx.state,
+                ctx.catalog,
+                draw,
+                DrawSource::Command,
+                ctx.events,
+            )?;
+        }
         crate::engine::damage::lose_player_max_hp_from_card(
             ctx.state,
             Some(ctx.catalog),
@@ -477,6 +502,42 @@ pub(crate) fn brightest_flame_exact(ctx: &mut StepCtx<'_>) -> Result<(), EngineR
     };
     apply(&mut probe_ctx, energy, draw, max_hp)?;
     apply(ctx, energy, draw, max_hp)
+}
+
+/// Brightest Flame's awaited-Draw return program (#4102): the max-HP loss
+/// that follows the Draw (`BrightestFlame/<OnPlay>d__5::MoveNext` RVA
+/// `0x38f4b8`, `CreatureCmd::LoseMaxHp` IL_013b, `isFromCard` true at
+/// IL_013a). Nothing between the Draw's `GetResult` (IL_0113) and that call
+/// tests `IsOverOrEnding`, so the loss lands even when a child the Draw
+/// AutoPlayed ended the combat.
+pub(crate) fn resume_brightest_flame_after_draw(
+    state: &mut crate::hot::HotState,
+    catalog: &Catalog,
+    spec: &crate::catalog::CardSpec,
+    events: &mut Vec<crate::engine::Event>,
+) -> Result<(), EngineRefusal> {
+    if spec.identity.id != CardId::BrightestFlame
+        || !crate::engine::play::cardplay_owned_draw_tail_step_is_exact(spec, catalog, 0)
+    {
+        return Err(EngineRefusal::ContinuationNotModeled);
+    }
+    let [step] = catalog.steps(spec) else {
+        return Err(EngineRefusal::ContinuationNotModeled);
+    };
+    let [_, _, CompiledArg::I(max_hp)] = catalog.args(step.args) else {
+        return Err(EngineRefusal::ContinuationNotModeled);
+    };
+    let max_hp = i32::try_from(*max_hp).map_err(|_| EngineRefusal::ContinuationNotModeled)?;
+    // As at the inline call site, a late refusal must not leave a partial
+    // loss behind.
+    let mut probe = state.clone();
+    crate::engine::damage::lose_player_max_hp_from_card(
+        &mut probe,
+        Some(catalog),
+        max_hp,
+        &mut Vec::new(),
+    )?;
+    crate::engine::damage::lose_player_max_hp_from_card(state, Some(catalog), max_hp, events)
 }
 
 /// Which rarity comparison a generator's pool projection uses (#2542).

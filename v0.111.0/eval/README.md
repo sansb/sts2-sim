@@ -97,7 +97,7 @@ The engine reads it with `--capture-run`, not `--save`.
 
 A refusal fixture for a capture with no save keeps only the capture.
 
-The 597 fixture pairs use 14.1 MB after compression.
+The 599 fixture pairs use 14.2 MB after compression.
 
 ## The corpus
 
@@ -179,7 +179,7 @@ Thus the result compares the engine with the game, not with stored engine output
 The command prints the census table and then one line:
 
 ```
-stored pairs: 594 certified of 597 fixtures; the manifest records 594 certified: reproduced
+stored pairs: 596 certified of 599 fixtures; the manifest records 596 certified: reproduced
 ```
 
 The command fails in these conditions:
