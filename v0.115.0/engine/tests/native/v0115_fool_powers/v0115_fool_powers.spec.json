@@ -1,0 +1,446 @@
+{
+ "v0115_dislike_you_next_turn_arrow": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "LOUSE_PROGENITOR_NORMAL",
+  "seed": "PROBE4726F",
+  "deck": [
+   "DISLIKE_YOU",
+   "QUICK_SHOT",
+   "QUICK_SHOT",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "DISLIKE_YOU"
+     ],
+     "draw": [
+      "QUICK_SHOT",
+      "QUICK_SHOT",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "DISLIKE_YOU",
+    1
+   ],
+   [
+    "end"
+   ],
+   [
+    "play",
+    "QUICK_SHOT",
+    1
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_rain_shot_removes_dislike_you": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "LOUSE_PROGENITOR_NORMAL",
+  "seed": "PROBE4726F",
+  "deck": [
+   "DISLIKE_YOU",
+   "RAIN_SHOT",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "DISLIKE_YOU",
+      "RAIN_SHOT",
+      "DEFEND_FOOL"
+     ],
+     "draw": [
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "DISLIKE_YOU",
+    1
+   ],
+   [
+    "play",
+    "RAIN_SHOT",
+    1
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_ki_verse_next_turn": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "LOUSE_PROGENITOR_NORMAL",
+  "seed": "PROBE4726F",
+  "deck": [
+   "KI_VERSE",
+   "WAH_BLAST",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "KI_VERSE"
+     ],
+     "draw": [
+      "WAH_BLAST",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "KI_VERSE"
+   ],
+   [
+    "end"
+   ],
+   [
+    "play",
+    "WAH_BLAST"
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_show_off_arrow_kill": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE4726F",
+  "deck": [
+   "SHOW_OFF",
+   "QUICK_SHOT"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "SHOW_OFF",
+      "QUICK_SHOT"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "hp",
+    1,
+    5
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SHOW_OFF"
+   ],
+   [
+    "play",
+    "QUICK_SHOT",
+    1
+   ],
+   [
+    "end"
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_show_off_arrow_no_kill": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "LOUSE_PROGENITOR_NORMAL",
+  "seed": "PROBE4726F",
+  "deck": [
+   "SHOW_OFF",
+   "QUICK_SHOT"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "SHOW_OFF",
+      "QUICK_SHOT"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SHOW_OFF"
+   ],
+   [
+    "play",
+    "QUICK_SHOT",
+    1
+   ],
+   [
+    "end"
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_show_off_persists": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "LOUSE_PROGENITOR_NORMAL",
+  "seed": "PROBE4726F",
+  "deck": [
+   "SHOW_OFF",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "SHOW_OFF"
+     ],
+     "draw": [
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SHOW_OFF"
+   ],
+   [
+    "end"
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_show_off_strike_kill": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE4726F",
+  "deck": [
+   "SHOW_OFF",
+   "STRIKE_FOOL"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "SHOW_OFF",
+      "STRIKE_FOOL"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "hp",
+    1,
+    5
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SHOW_OFF"
+   ],
+   [
+    "play",
+    "STRIKE_FOOL",
+    1
+   ],
+   [
+    "end"
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_compost_osty_death": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE4726F",
+  "deck": [
+   "BODYGUARD",
+   "COMPOST",
+   "BONE_SHARDS",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "BODYGUARD",
+      "COMPOST",
+      "BONE_SHARDS"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "hp",
+    1,
+    60
+   ],
+   [
+    "hp",
+    2,
+    60
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "BODYGUARD"
+   ],
+   [
+    "play",
+    "COMPOST"
+   ],
+   [
+    "play",
+    "BONE_SHARDS"
+   ]
+  ],
+  "ascension": 10
+ },
+ "v0115_show_off_minion_kill": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "FABRICATOR_NORMAL",
+  "seed": "PROBE4726F",
+  "deck": [
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "SHOW_OFF",
+   "THE_SHOT",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "draw": [
+      "SHOW_OFF",
+      "THE_SHOT",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "end"
+   ],
+   [
+    "play",
+    "SHOW_OFF"
+   ],
+   [
+    "play",
+    "THE_SHOT",
+    2
+   ],
+   [
+    "end"
+   ]
+  ],
+  "ascension": 10
+ }
+}

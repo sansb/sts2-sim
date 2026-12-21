@@ -70,7 +70,7 @@ Usage::
     python3 sim/v0.111.0/engine/tools/content_vars_census.py --check
     python3 sim/v0.111.0/engine/tools/content_vars_census.py --write
 
-`--write` needs the harness venv (`pythonnet`) and `python3.12` (`dnfile`) on
+`--write` needs the harness venv (`pythonnet`) and `python3.15` (`dnfile`) on
 this host; it runs each phase under the interpreter that has its dependency.
 """
 
@@ -144,9 +144,9 @@ def harness_dir():
 
 
 def dnfile_python():
-    """An interpreter with `dnfile`, or `None` (python3.12 on this Mac)."""
+    """An interpreter with `dnfile`, or `None` (python3.15 on this Mac)."""
     for candidate in (os.environ.get("STS_DNFILE_PYTHON"),
-                      "/usr/local/bin/python3.12", sys.executable):
+                      "/usr/local/bin/python3.15", sys.executable):
         if not candidate or not pathlib.Path(candidate).exists():
             continue
         probe = subprocess.run([candidate, "-c", "import dnfile, dncil"],

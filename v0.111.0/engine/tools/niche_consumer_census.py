@@ -45,11 +45,11 @@ Two derived facts are checked rather than trusted:
 Usage
 -----
 
-    STS2_DLL=/path/to/sts2.dll python3.12 tools/niche_consumer_census.py --check
-    STS2_DLL=/path/to/sts2.dll python3.12 tools/niche_consumer_census.py --write
+    STS2_DLL=/path/to/sts2.dll python3.15 tools/niche_consumer_census.py --check
+    STS2_DLL=/path/to/sts2.dll python3.15 tools/niche_consumer_census.py --write
 
 ``--check`` (the default) regenerates the census and diffs it against the
-committed fixture. It needs ``dnfile`` and ``dncil`` (``python3.12`` on the
+committed fixture. It needs ``dnfile`` and ``dncil`` (``python3.15`` on the
 maintainer's machine) and the game assembly, which is not in the repository,
 so no CI lane runs it: run it by hand whenever the crate is forked forward to
 a new build, before trusting the copied registries.

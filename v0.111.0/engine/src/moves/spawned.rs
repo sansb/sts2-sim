@@ -1494,7 +1494,11 @@ mod tests {
 
         assert_eq!(play.matches("set_tender_state(").count(), 1);
         assert_eq!(turn.matches("set_tender_state(").count(), 2);
-        assert_eq!(damage.matches("set_tender_state(").count(), 0);
+        assert_eq!(
+            damage.matches("set_tender_state(").count(),
+            1,
+            "the dead player's strip clears the object at the action's end (#4513)"
+        );
         assert_eq!(boundary.matches("set_tender_state(").count(), 1);
         assert_eq!(spawned.matches("set_tender_state(").count(), 1);
         assert_eq!(

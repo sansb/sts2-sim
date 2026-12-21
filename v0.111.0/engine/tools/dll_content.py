@@ -75,7 +75,7 @@ Usage::
     python3 sim/v0.111.0/engine/tools/dll_content.py --report [--dll PATH]
 
 `--ledger` and everything on the manifest path are stdlib-only. Reading an
-assembly needs `dnfile`/`dncil` — on this Mac that is `python3.12`, not the
+assembly needs `dnfile`/`dncil` — on this Mac that is `python3.15`, not the
 rotating `python3` (3.14, no dnfile). The DLL archive is gitignored, so CI has
 no `sts2.dll` and every assembly-bearing entry point here degrades to an
 explicit skip rather than a failure.
@@ -491,7 +491,7 @@ def _import_mcr_tables():
     except ImportError as exc:  # pragma: no cover - environment dependent
         raise DllUnavailable(
             f"cannot import the IL reader ({exc}); install dnfile/dncil and "
-            "run this under python3.12 (the default python3 on this Mac is "
+            "run this under python3.15 (the default python3 on this Mac is "
             "3.14 without dnfile)") from exc
     return build_mcr_tables
 

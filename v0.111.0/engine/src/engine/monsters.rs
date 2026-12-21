@@ -1204,6 +1204,16 @@ pub(crate) fn hopper_dying_entry_is_exact(state: &HotState, owner: usize) -> boo
     }
 }
 
+/// Thieving Hopper's steal bucket for one card, or `None` when the card is in
+/// no bucket (reachable only through the fallback draw over every eligible
+/// card).
+///
+/// v0.111.0 `ThievingHopper::.cctor` (RVA `0xc2640`) builds four predicates,
+/// tried in order: `<>c::<.cctor>b__43_0` `0x370c29` (Uncommon, not Imbued),
+/// `b__43_1` `0x370c44` (Common, Rare or Event, not Imbued), `b__43_2`
+/// `0x370c98` (Basic or Quest, not Imbued: `rarity == 1` at IL_002a-002c or
+/// `rarity == 10` at IL_002e-0031) and `b__43_3` `0x370cd5` (Ancient or
+/// Imbued). Curse (9) is in none of them (#4210).
 fn hopper_theft_priority(
     catalog: &crate::catalog::Catalog,
     card: crate::hot::HotCard,
@@ -1218,10 +1228,10 @@ fn hopper_theft_priority(
     Ok(match spec.row.rarity {
         CardRarity::Uncommon if !imbued => Some(0),
         CardRarity::Common | CardRarity::Rare | CardRarity::Event if !imbued => Some(1),
-        CardRarity::Basic | CardRarity::Curse if !imbued => Some(2),
+        CardRarity::Basic | CardRarity::Quest if !imbued => Some(2),
         CardRarity::Ancient if !imbued => Some(3),
         _ if imbued => Some(3),
-        CardRarity::Status | CardRarity::Token | CardRarity::Quest => None,
+        CardRarity::Status | CardRarity::Token | CardRarity::Curse => None,
         _ => None,
     })
 }
@@ -6495,6 +6505,39 @@ pub(crate) fn battleworn_time_limit_after_enemy_side_end(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #4210: Curse is in no Thieving Hopper steal bucket; Quest shares Basic's bucket on v0.111.0.
+    /// A Basic-only deck plus Ascender's Bane steals among the Basics alone.
+    #[test]
+    fn hopper_theft_buckets_leave_curse_out() {
+        use crate::ids::CardId;
+        for (id, bucket) in [
+            (CardId::Bash, Some(2)),
+            (CardId::StrikeIronclad, Some(2)),
+            (CardId::AscendersBane, None),
+            (CardId::ByrdonisEgg, Some(2)),
+        ] {
+            let mut builder = crate::catalog::CatalogBuilder::new();
+            let atom = builder
+                .intern(crate::catalog::CardIdentity {
+                    id,
+                    upgrade: 0,
+                    enchantment: None,
+                })
+                .unwrap();
+            let catalog = builder.build();
+            let card = crate::hot::HotCard {
+                uid: 1,
+                atom,
+                flags: 0,
+            };
+            assert_eq!(
+                hopper_theft_priority(&catalog, card).unwrap(),
+                bucket,
+                "{id:?}"
+            );
+        }
+    }
 
     /// #3856: `note_hopper_transformed`, one arm at a time. Only a uid that
     /// owns a master row is recorded, once, in ascending order; a generated

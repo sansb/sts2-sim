@@ -8,7 +8,7 @@ import rust_replay
 import rust_review as review
 
 
-def replay_fixture(tmp_path, monkeypatch):
+def replay_fixture(tmp_path, monkeypatch, build="v0.111.0"):
     """A synthetic capture and save projection for one fight at depth 32."""
     import live_coach
     import provenance_entry
@@ -18,11 +18,11 @@ def replay_fixture(tmp_path, monkeypatch):
     path = tmp_path / "run.json"
     path.write_text(json.dumps({"start_time": 123}))
     fight = SimpleNamespace(node_index=32, encounter_id="ENCOUNTER.THE_INSATIABLE_BOSS", node_type="boss")
-    run = SimpleNamespace(build_id="v0.111.0", seed="SEED", fights=[fight],
+    run = SimpleNamespace(build_id=build, seed="SEED", fights=[fight],
                           character='CHARACTER.IRONCLAD')
     monkeypatch.setattr(review.relay_parser, "parse_run", lambda _: run)
     names = {**live_coach.STREAMS, 'combat_orbs': 'CombatOrbs'}
-    rngs = RunRngSet('SEED', build='v0.111.0')
+    rngs = RunRngSet('SEED', build=build)
     native = {'seed': 'SEED', 'counters': {}, 'states': {}}
     for stream in names.values():
         rng = rngs[stream]._random
@@ -30,7 +30,7 @@ def replay_fixture(tmp_path, monkeypatch):
         native['states'][stream] = [rng.s0, rng.s1, rng.s2, rng.s3]
     projection = {'run_rng': {k: {'counter': 0} for k in names}, 'unlock_state': {}}
     unlocks = {'unlocked_epochs': ['IRONCLAD2_EPOCH'], 'encounters_seen': [], 'number_of_runs': 3}
-    replay = {'version': 'v0.111.0', 'run': {
+    replay = {'version': build, 'run': {
         'start_time': 123, 'rng': native,
         'players': [{'unlock_state': {'unlocked_epochs': [], 'encounters_seen': [],
                                       'number_of_runs': 0}}]}, 'events': []}
@@ -99,6 +99,27 @@ def test_capture_run_checks_refuse_conflicting_evidence(tmp_path, monkeypatch, d
         index = 1
     with pytest.raises(ValueError, match=message):
         review.replay_capture_run(path, index, replay, projection)
+
+
+def test_a_translated_build_needs_the_caller_to_measure_it(tmp_path, monkeypatch):
+    """#4287: a v0.113.1 capture translates for a caller measuring v0.113.1,
+    and refuses for one measuring this bundle's own build (the default)."""
+    path, replay, projection = replay_fixture(tmp_path, monkeypatch, 'v0.113.1')
+    run, _, capture = review.replay_capture_run(
+        path, 0, replay, projection, build='v0.113.1')
+    assert run.build_id == 'v0.113.1' and capture['rng'] == replay['run']['rng']
+    with pytest.raises(ValueError, match='another build'):
+        review.replay_capture_run(path, 0, replay, projection)
+    replay['version'] = 'v0.111.0'
+    with pytest.raises(ValueError, match='another build'):
+        review.replay_capture_run(path, 0, replay, projection, build='v0.113.1')
+
+
+@pytest.mark.parametrize('build', ['v0.113.0', 'v0.110.1'])
+def test_an_untranslated_build_refuses_by_name(tmp_path, monkeypatch, build):
+    path, replay, projection = replay_fixture(tmp_path, monkeypatch, build)
+    with pytest.raises(NotImplementedError, match='does not translate'):
+        review.replay_capture_run(path, 0, replay, projection, build=build)
 
 
 def test_default_canonical_energy_is_three():

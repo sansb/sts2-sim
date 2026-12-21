@@ -1,0 +1,39 @@
+{
+  "notes": [
+    "Floors are enforced post-submit only (.github/workflows/rust-port-perf.yml).",
+    "A floor moves only in a reviewed diff that names its evidence artifact.",
+    "throughput floor = best-of-N baseline * (1 - throughput tolerance).",
+    "peak_rss / allocation ceilings = baseline * (1 + their tolerance).",
+    "The workload is the #1283 synthetic stand-in; eval fights append rows."
+  ],
+  "schema": "sts-sim-perf-floors/v1",
+  "workloads": {
+    "ironclad_toadpoles_uniform_v1": {
+      "allocated_bytes_per_transition_ceiling": 591.0,
+      "allocations_per_transition_ceiling": 3.06,
+      "evidence": "benchmarks/2026-12-11-v0115-baseline-v1.json",
+      "measured_at_baseline": {
+        "allocated_bytes_per_transition": 537.2654,
+        "allocations_per_transition": 2.7836,
+        "best_transitions_per_second": 1350956.0,
+        "median_transitions_per_second": 1337658.8,
+        "peak_rss_bytes": 6733824,
+        "relative_spread": 0.0377,
+        "runs": 5,
+        "worst_transitions_per_second": 1300046.0
+      },
+      "observed_at_baseline": {
+        "checksum": "2c16fc2d802903f2",
+        "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+        "transitions": 4115347
+      },
+      "peak_rss_bytes_ceiling": 10100736,
+      "tolerance": {
+        "allocation": 0.1,
+        "peak_rss": 0.5,
+        "throughput": 0.15
+      },
+      "transitions_per_second_floor": 1148313
+    }
+  }
+}

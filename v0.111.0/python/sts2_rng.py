@@ -113,6 +113,15 @@ GAME_BUILD_V0_109_1 = "v0.109.1"
 GAME_BUILD_V0_110_1 = "v0.110.1"
 GAME_BUILD_V0_111_0 = "v0.111.0"
 GAME_BUILD_V0_113_0 = "v0.113.0"
+GAME_BUILD_V0_113_1 = "v0.113.1"
+GAME_BUILD_V0_114_0 = "v0.114.0"
+GAME_BUILD_V0_115_0 = "v0.115.0"
+#: Builds sharing v0.113.0's seeded layer (child shuffle, the
+#: NonCombatGeneration stream, the six-character roster). v0.114.0 and
+#: v0.115.0 change no body in that layer (sim/meta/version-impact/
+#: v0.114.0.json and v0.115.0.json `rng`).
+GAME_BUILDS_V0_113 = frozenset({GAME_BUILD_V0_113_0, GAME_BUILD_V0_113_1,
+                                GAME_BUILD_V0_114_0, GAME_BUILD_V0_115_0})
 
 _BUILD_RE = re.compile(r"^v(\d+)\.(\d+)(?:\.(\d+))?$")
 
@@ -142,6 +151,18 @@ _VERIFIED_SEEDING = {
     # states from its seed and counters. The shuffle is what changed; see
     # `_CHILD_RNG_SHUFFLE` below.
     GAME_BUILD_V0_113_0: "v109",
+    # Patch on v0.113.0. The normalized scan (sim/meta/version-impact/
+    # v0.113.1.json) reports no changed, added or removed body in Rng,
+    # RunRngSet, PlayerRngSet or ListExtensions, the #625 precedent.
+    GAME_BUILD_V0_113_1: "v109",
+    # The normalized scan against v0.113.1 (sim/meta/version-impact/
+    # v0.114.0.json) reports no changed, added or removed body in Rng,
+    # RunRngSet, PlayerRngSet or ListExtensions, the #625 precedent.
+    GAME_BUILD_V0_114_0: "v109",
+    # The normalized scan against v0.114.0 (sim/meta/version-impact/
+    # v0.115.0.json) reports no changed, added or removed body in Rng,
+    # RunRngSet, PlayerRngSet or ListExtensions, the #625 precedent.
+    GAME_BUILD_V0_115_0: "v109",
 }
 
 # Builds whose `ListExtensions.UnstableShuffle` shuffles on a CHILD Rng.
@@ -150,7 +171,7 @@ _VERIFIED_SEEDING = {
 # then the same top-down Fisher-Yates as before on the child (IL_001f-005f:
 # n = Count; while n > 1: n--, k = child.NextInt(n + 1), swap [k] and [n]).
 # v0.111.0 (RVA 0x1131e4) ran that loop on the caller's Rng directly.
-_CHILD_RNG_SHUFFLE = frozenset({GAME_BUILD_V0_113_0})
+_CHILD_RNG_SHUFFLE = GAME_BUILDS_V0_113
 
 
 def seeding_scheme(build: str) -> str:
@@ -324,7 +345,7 @@ PLAYER_RNG_STREAMS_V0_113 = PLAYER_RNG_STREAMS + [
 def player_rng_streams(build: str) -> list[str]:
     """The player streams an exact build defines."""
     seeding_scheme(build)
-    if build == GAME_BUILD_V0_113_0:
+    if build in GAME_BUILDS_V0_113:
         return PLAYER_RNG_STREAMS_V0_113
     return PLAYER_RNG_STREAMS
 

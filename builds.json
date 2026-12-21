@@ -7,12 +7,33 @@
     "revoked": "terminal, per revision, retained for auditability; a corrected successor is a new revision"
   },
   "builds": {
+    "v0.115.0": {
+      "state": "pending",
+      "bundle": null,
+      "game_commit": "5b7e59a8",
+      "dll_sha256": "370a9fc5e3067839d4007b17d976cdb27a4f6ae9f9aa6714471c1ca5db77f76d",
+      "evidence": "DLL archived 2026-12-11 UTC (sim/dll-archive/index.json). The ModelDb walk changed (modelIdHash 0xca7a6b67 -> 0x20b31905), so v0.115.0 captures need their own .mcr tables. The version-impact scan against v0.114.0 is recorded and classified (sim/meta/version-impact/v0.115.0.json): zero parse errors; 224 removed / 1131 added / 413 changed bodies after ordinal erasure, each classified (183 combat, 83 no behaviour, 1122 outside combat, 380 presentation; 181 rows name a port). Still missing for admission: the engine port with regenerated data artifacts, a harness oracle corpus and a green certification census on v0.115.0 captures. Not admitted."
+    },
+    "v0.114.0": {
+      "state": "pending",
+      "bundle": null,
+      "game_commit": "a7b9a9c0",
+      "dll_sha256": "ae309f852fb69204a59c04b7b5af63acc839829c65c1349777621ce616e65310",
+      "evidence": "DLL archived 2026-11-25 (sim/dll-archive/index.json). The normalized version-impact scan against v0.113.1 is recorded (sim/meta/version-impact/v0.114.0.json) but not yet classified: 382 changed, 346 added and 101 removed bodies after ordinal erasure, touching the shared damage path, a new BeforeActEntered hook and about 60 Fool cards. The ModelDb walk changed (modelIdHash 0xca7a6b67). Still missing for admission: the classified triage, regenerated data artifacts, a harness oracle corpus and a green certification census on v0.114.0 captures. Not admitted."
+    },
+    "v0.113.1": {
+      "state": "pending",
+      "bundle": null,
+      "game_commit": "d09d48e5",
+      "dll_sha256": "a671e9efb86a7b80405133105665867b053c787670d475b4347cf5ccc15cb5fb",
+      "evidence": "DLL archived 2026-11-15 UTC (sim/dll-archive/index.json). A patch on v0.113.0: the version-impact scan (sim/meta/version-impact/v0.113.1.json) finds 34 changed, 9 added and 1 removed bodies after ordinal erasure, three of them combat (Show Off's upgrade, Stretch, the enchantment GainsBlock flag); the RNG layer and the .mcr net-id tables (modelIdHash 0x6834a6a5) are unchanged. The engine moves forward from sim/v0.113.0 rather than forking (Sean, 2026-11-14). Still missing for admission: a harness oracle corpus and a green certification census on v0.113.1 captures. Not admitted."
+    },
     "v0.113.0": {
       "state": "pending",
       "bundle": null,
       "game_commit": "16ac0fe3",
       "dll_sha256": "d009478a54a9b7c2396924a89618c50f9dcbf1503ee3fdb1e8d4aeee3bd66f24",
-      "evidence": "DLL archived 2026-11-13 (sim/dll-archive/index.json). #4181 forked the engine to sim/v0.113.0/engine with regenerated data artifacts (mcr_tables, canonical_vars, dll_content, the card censuses), verified seeding and the child-Rng shuffle against the first v0.113.0 capture, and ported the changed content. Still missing for admission: the classified version-impact triage (#4182, partial), a harness oracle corpus and a green certification census on v0.113.0 captures. Not admitted."
+      "evidence": "DLL archived 2026-11-13 (sim/dll-archive/index.json). #4181 forked the engine to sim/v0.113.0/engine (moved forward in place to sim/v0.113.1/engine when v0.113.1 shipped, 2026-11-14; this build has no crate of its own now) with regenerated data artifacts (mcr_tables, canonical_vars, dll_content, the card censuses), verified seeding and the child-Rng shuffle against the first v0.113.0 capture, and ported the changed content. The version-impact triage classified every changed body (#4182, sim/meta/version-impact/v0.113.0.json); its gaps are filed under #4181. Still missing for admission: a harness oracle corpus and a green certification census on v0.113.0 captures. Not admitted."
     },
     "v0.111.0": {
       "state": "admitted",

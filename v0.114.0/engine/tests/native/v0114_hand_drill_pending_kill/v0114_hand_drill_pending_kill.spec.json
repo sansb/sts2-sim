@@ -1,0 +1,174 @@
+{
+ "v0114_hand_drill_vicious_lethal_break": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_break_survives": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["hp", 1, 10],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_lethal_break_no_vicious": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["block", 1, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_lethal_break_no_hand_drill": {
+  "character": "Ironclad", "relics": [], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_lethal_break_last_enemy": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD","STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["hp", 2, 3],
+   ["block", 1, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 2],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_lethal_break_die_for_you": {
+  "character": "Ironclad", "relics": ["HAND_DRILL","BOUND_PHYLACTERY"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_sleight_lethal_break": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_sleight_break_survives": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 3],
+   ["hp", 1, 10],
+   ["snap", "root"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_aoe_two_live_breaks": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["BREAKTHROUGH","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["BREAKTHROUGH"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["block", 2, 3],
+   ["snap", "root"],
+   ["play", "BREAKTHROUGH"],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_aoe_lethal_and_live_break": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["BREAKTHROUGH","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["BREAKTHROUGH"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["block", 2, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "BREAKTHROUGH"],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_expose": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["EXPOSE","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["EXPOSE"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["snap", "root"],
+   ["play", "EXPOSE", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_card_then_live_break": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["VICIOUS","STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["VICIOUS","STRIKE_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["block", 1, 3],
+   ["hp", 1, 10],
+   ["snap", "root"],
+   ["play", "VICIOUS"],
+   ["play", "STRIKE_IRONCLAD", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_hand_drill_vicious_hellraiser_mid_batch": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["BREAKTHROUGH","STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["BREAKTHROUGH"], "draw": ["STRIKE_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["power", 0, "HellraiserPower", 1],
+   ["block", 1, 3],
+   ["block", 2, 3],
+   ["hp", 1, 3],
+   ["snap", "root"],
+   ["play", "BREAKTHROUGH"],
+   ["snap", "after"]
+  ]
+ }
+}

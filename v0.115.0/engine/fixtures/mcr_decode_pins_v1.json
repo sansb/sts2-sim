@@ -1,0 +1,6 @@
+{
+ "schema": "mcr-decode-pins-v1",
+ "note": "sha256 of each fixture's decoded document as sts-sim mcr-decode prints it (sorted keys, no spaces). Written by tools/mcr_parity.py --write-pins after the Rust and Python decoders agreed. v0.115.0: no capture of this build exists yet, so nothing is pinned; the v0.113.0 capture under tests/testdata is a refusal witness.",
+ "game_version": "v0.115.0",
+ "fixtures": {}
+}

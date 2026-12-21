@@ -27,9 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # v0.113.0 is the in-progress port (not admitted yet); its crate
-        # tests still run so a sync can't publish it broken.
-        build: ["v0.111.0", "v0.113.0"]
+        # Run every build crate present in the tree so a sync can't publish one
+        # broken.
+        build: ["v0.111.0", "v0.113.1", "v0.114.0", "v0.115.0"]
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain (pinned by rust-toolchain.toml)

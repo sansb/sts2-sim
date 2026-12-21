@@ -89,6 +89,14 @@ fn trash_to_treasure_documents_reload(fixture: &str, first: usize) -> Reloads {
             "{fixture} step {index}",
         );
         let order = document.player.get("local_generated_power_order");
+        if state.history.over && state.hp <= 0 {
+            // A lost fight's last step: the action's end strips the dead
+            // player's Trash to Treasure and its ledger row with every other
+            // power, as `Creature::RemoveAllPowersAfterDeath` does (#4513).
+            assert_eq!(order, None, "{fixture} step {index}");
+            assert!(actions.get(index + 1).is_none(), "{fixture} step {index}");
+            continue;
+        }
         if index < first {
             assert_eq!(order, None, "{fixture} step {index}");
             continue;
@@ -153,29 +161,33 @@ fn the_fixtures_that_hold_trash_to_treasure_in_the_order_reload() {
     let alone = json!([["trash_to_treasure"]]);
     let ahead_of_smokestack = json!([["trash_to_treasure"], ["smokestack"]]);
     // (fixture, first action index, documents, orders). Every document
-    // reloads, and every one but the last continues to the next digest.
-    for (fixture, first, documents, orders) in [
+    // reloads, and every one but the last continues to the next digest. In
+    // the lost `f41a3d66c3383f12` the last step is the stripped corpse, which
+    // holds no order (#4513), so every counted document continues.
+    for (fixture, first, documents, continued, orders) in [
         (
             "f25de514675098c8",
             3,
             19,
+            18,
             vec![alone.clone(), ahead_of_smokestack.clone()],
         ),
         (
             "f41a3d66c3383f12",
             26,
-            22,
+            21,
+            21,
             vec![alone.clone(), ahead_of_smokestack.clone()],
         ),
-        ("fa1ff66e17a54ebd", 27, 30, vec![alone.clone()]),
-        ("fd41bbfb8f5a0529", 2, 24, vec![alone.clone()]),
+        ("fa1ff66e17a54ebd", 27, 30, 29, vec![alone.clone()]),
+        ("fd41bbfb8f5a0529", 2, 24, 23, vec![alone.clone()]),
     ] {
         assert_eq!(
             trash_to_treasure_documents_reload(fixture, first),
             Reloads {
                 documents,
                 reloaded: documents,
-                continued: documents - 1,
+                continued,
                 orders,
             },
             "{fixture}",

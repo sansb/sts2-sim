@@ -52,7 +52,7 @@ US = find("UnlockState")
 us = None
 for c in US.GetConstructors(ALL):
     ps = c.GetParameters()
-    if ps.Length == 3:
+    if ps.Length in (3, 4):  # v0.115.0 adds int wongoPoints (0xda10)
         def tn(p):
             t = p.ParameterType
             if t.IsGenericType:

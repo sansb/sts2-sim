@@ -30,7 +30,9 @@ data (JSON-able):
 
 Choices go in through the same seams the game's view uses: PlayCardAction on
 the real input queue, EventSynchronizer / RestSiteSynchronizer /
-TreasureRoomRelicSynchronizer, MerchantEntry.OnTryPurchaseWrapper, a Python
+TreasureRoomRelicSynchronizer, the merchant slot's purchase (host.
+purchase_merchant_entry: MerchantEntry.OnTryPurchaseWrapper on v0.111.0,
+MerchantSynchronizer.PurchaseLocalEntry from v0.113.0), a Python
 ICardSelector pushed on CardSelectCmd, and RewardsSet.testSelector. Any
 exception the game logs and swallows fails the run (`GameException`).
 
@@ -219,9 +221,6 @@ def _scoped_ngame_shell(owner_types, effect_methods):
         host._patch_skip_named("NGame", name)
 
 
-_TRANSPILE_KEEPALIVE = []
-
-
 def _is_view_type(t):
     return t is not None and ".Nodes" in str(t.Namespace or "")
 
@@ -301,35 +300,8 @@ def _drop_view_statements(instructions):
     return out
 
 
-def _transpile(methods, rewrite):
-    """Harmony-transpile each method with `rewrite(instructions) -> instructions`."""
-    from System.Reflection import MethodAttributes, CallingConventions, FieldAttributes, TypeAttributes
-    from System.Reflection.Emit import OpCodes
-    from System import Type, Func
-    from System.Collections.Generic import IEnumerable
-    CI = host.harmony_asm.GetType("HarmonyLib.CodeInstruction")
-    seq = System.Type.GetType("System.Collections.Generic.IEnumerable`1").MakeGenericType(
-        Array[Type]([CI]))
-    fn_t = System.Type.GetType("System.Func`2").MakeGenericType(Array[Type]([seq, seq]))
-    host._shim_n += 1
-    tb = host._mod.DefineType(f"Transpiler{host._shim_n}", TypeAttributes.Public)
-    fld = tb.DefineField("fn", fn_t, FieldAttributes.Public | FieldAttributes.Static)
-    mb = tb.DefineMethod("Transpiler", MethodAttributes.Public | MethodAttributes.Static,
-                         CallingConventions.Standard, seq, Array[Type]([seq]))
-    mb.DefineParameter(1, host.PARAM_NONE, "instructions")
-    il = mb.GetILGenerator()
-    il.Emit(OpCodes.Ldsfld, fld)
-    il.Emit(OpCodes.Ldarg_0)
-    il.EmitCall(OpCodes.Callvirt, fn_t.GetMethod("Invoke"), None)
-    il.Emit(OpCodes.Ret)
-    holder = tb.CreateType()
-    delegate = Func[IEnumerable[CI], IEnumerable[CI]](rewrite)
-    _TRANSPILE_KEEPALIVE.append(delegate)
-    holder.GetField("fn").SetValue(None, delegate)
-    hm = System.Activator.CreateInstance(host.HarmonyMethod,
-                                         Array[Object]([holder.GetMethod("Transpiler")]))
-    for m in methods:
-        host._patch.Invoke(host._h, Array[Object]([m, None, None, hm, None]))
+# Moved to host.py with the cancel patches that use it (#4510).
+_transpile = host.transpile
 
 
 def _transpile_view_statements(type_name):
@@ -342,143 +314,6 @@ def _transpile_view_statements(type_name):
         if mn is not None:
             targets.append(mn)
     _transpile(targets, _drop_view_statements)
-
-
-def _log_a_cancelled_finish():
-    """GameAction/<Execute>d__45::MoveNext (RVA 0x3d4c28), once an action's
-    task completes: set Finished, raise JustBeforeFinished (the post-action
-    checksum) and AfterFinished, and if the action had been Canceled meanwhile,
-    build an InvalidOperationException, which it throws under
-    NonInteractiveMode and only logs otherwise (IL_025b-02c9). A played game
-    gets there whenever a potion use is cancelled (UsePotionAction on an empty
-    slot cancels itself, then returns), so it logs and the executor goes on;
-    thrown headless, it ends the executor loop instead. Take the played path:
-    the one NonInteractiveMode.IsActive read in the method reads false."""
-    from System.Reflection.Emit import OpCodes
-    from System.Collections.Generic import List
-    CI = host.harmony_asm.GetType("HarmonyLib.CodeInstruction")
-
-    def rewrite(instructions):
-        out = List[CI]()
-        for x in instructions:
-            if str(x.opcode) == "call" and x.operand is not None \
-                    and str(x.operand.DeclaringType.Name) == "NonInteractiveMode" \
-                    and str(x.operand.Name) == "get_IsActive":
-                x.opcode = OpCodes.Ldc_I4_0
-                x.operand = None
-            out.Add(x)
-        return out
-
-    nested = find("GameAction").GetNestedType("<Execute>d__45", ALL)
-    _transpile([nested.GetMethod("MoveNext", ALL)], rewrite)
-
-
-def _potion_cancel_as_in_test_mode():
-    """UsePotionAction / DiscardPotionGameAction.CancelAction (RVAs 0x10e0bc,
-    0x10bb84) look the potion up, skip the potion bar's view call when
-    TestMode is on (IL_001e-0051), and call AfterUsageCanceled. Under test mode
-    that is all they do, but JIT-compiling them pulls in the view types they
-    name and segfaulted headless (a played game cancels a potion use on an
-    empty slot: a recorded .mcr does). Replace each with exactly that body."""
-    from System.Reflection import MethodAttributes, CallingConventions
-    from System.Reflection.Emit import OpCodes
-    from System import Type, Boolean
-    import clr
-    player_t = find("Player")
-    get_potion = _method(player_t, "GetPotionAtSlotIndex")
-    after = _method(find("PotionModel"), "AfterUsageCanceled")
-    slot_t = get_potion.GetParameters()[0].ParameterType
-    for owner, player_src, slot_src in (
-            ("UsePotionAction", "get_Player", "get_PotionIndex"),
-            ("DiscardPotionGameAction", "_player", "_potionSlotIndex")):
-        t = find(owner)
-        if player_src.startswith("get_"):
-            params = [t]
-            names = ["__instance"]
-        else:
-            params = [t.GetField(player_src, ALL).FieldType, t.GetField(slot_src, ALL).FieldType]
-            names = ["___" + player_src, "___" + slot_src]
-        host._shim_n += 1
-        tb = host._mod.DefineType(f"PotionCancel{host._shim_n}")
-        mb = tb.DefineMethod("Prefix", MethodAttributes.Public | MethodAttributes.Static,
-                             CallingConventions.Standard, clr.GetClrType(Boolean),
-                             Array[Type](params))
-        for i, n in enumerate(names, 1):
-            mb.DefineParameter(i, host.PARAM_NONE, n)
-        il = mb.GetILGenerator()
-        done = il.DefineLabel()
-        if player_src.startswith("get_"):
-            il.Emit(OpCodes.Ldarg_0); il.EmitCall(OpCodes.Call, _method(t, player_src), None)
-            il.Emit(OpCodes.Ldarg_0); il.EmitCall(OpCodes.Call, _method(t, slot_src), None)
-        else:
-            il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1)
-        il.EmitCall(OpCodes.Callvirt, get_potion, None)
-        il.Emit(OpCodes.Dup)
-        il.Emit(OpCodes.Brfalse_S, done)
-        il.EmitCall(OpCodes.Call, after, None)
-        il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ret)
-        il.MarkLabel(done)
-        il.Emit(OpCodes.Pop)
-        il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ret)
-        hm = System.Activator.CreateInstance(host.HarmonyMethod,
-                                             Array[Object]([tb.CreateType().GetMethod("Prefix")]))
-        host._patch.Invoke(host._h, Array[Object]([_method(t, "CancelAction"), hm, None, None, None]))
-
-
-_KEEP = []
-
-
-def _cancel_without_godot():
-    """GameAction.Cancel (RVA 0x10c528) sets Canceled, raises BeforeCancelled,
-    calls CancelAction, and defers `_completionSource.TrySetCanceled()` to the
-    next frame through Godot.Callable.CallDeferred (IL_002b-0044): a native
-    call, a segfault headless the first time anything cancels (a played game
-    cancels a potion use on an empty slot). Replace it with the same steps,
-    deferring through the game thread's SynchronizationContext (the pump
-    context `boot` installs), which runs the posted call on the next pump."""
-    from System.Reflection import MethodAttributes, CallingConventions, FieldAttributes, TypeAttributes
-    from System.Reflection.Emit import OpCodes
-    from System import Type, Boolean, Func
-    from System.Threading import SendOrPostCallback, SynchronizationContext
-    import clr
-    ga_t = find("GameAction")
-    state_t = find("GameActionState")
-    canceled = System.Enum.Parse(state_t, "Canceled")
-    set_state = _method(ga_t, "set_State")
-    cancel_action = _method(ga_t, "CancelAction")
-    before = ga_t.GetField("BeforeCancelled", ALL)
-    tcs_f = ga_t.GetField("_completionSource", ALL)
-
-    def cancel(action):
-        set_state.Invoke(action, Array[Object]([canceled]))
-        handler = before.GetValue(action)
-        if handler is not None:
-            handler.DynamicInvoke(Array[Object]([action]))
-        cancel_action.Invoke(action, None)        # virtual: the override runs
-        tcs = tcs_f.GetValue(action)
-        cb = SendOrPostCallback(lambda _state: tcs.TrySetCanceled())
-        _KEEP.append(cb)
-        SynchronizationContext.Current.Post(cb, None)
-        return False
-
-    fn = Func[Object, Boolean](cancel)
-    _KEEP.append(fn)
-    fn_t = clr.GetClrType(Func[Object, Boolean])
-    host._shim_n += 1
-    tb = host._mod.DefineType(f"CancelShim{host._shim_n}", TypeAttributes.Public)
-    fld = tb.DefineField("fn", fn_t, FieldAttributes.Public | FieldAttributes.Static)
-    mb = tb.DefineMethod("Prefix", MethodAttributes.Public | MethodAttributes.Static,
-                         CallingConventions.Standard, clr.GetClrType(Boolean), Array[Type]([ga_t]))
-    mb.DefineParameter(1, host.PARAM_NONE, "__instance")
-    il = mb.GetILGenerator()
-    il.Emit(OpCodes.Ldsfld, fld)
-    il.Emit(OpCodes.Ldarg_0)
-    il.EmitCall(OpCodes.Callvirt, fn_t.GetMethod("Invoke"), None)
-    il.Emit(OpCodes.Ret)
-    shim = tb.CreateType()
-    shim.GetField("fn").SetValue(None, fn)
-    hm = System.Activator.CreateInstance(host.HarmonyMethod, Array[Object]([shim.GetMethod("Prefix")]))
-    host._patch.Invoke(host._h, Array[Object]([_method(ga_t, "Cancel"), hm, None, None, None]))
 
 
 _SPHERE_HOLDER = None
@@ -645,9 +480,9 @@ def boot():
     _real_play_during("Cauldron", "GenerateRewards")
     # Trial.Accept opens with NEventRoom.Instance.Layout.RemoveNodesOnPortrait()
     # (RVA 0xd0ef4, IL_0019-0023) before its Rng draw and new event state.
-    _potion_cancel_as_in_test_mode()
-    _cancel_without_godot()
-    _log_a_cancelled_finish()
+    # A cancelled action (a potion use on an empty slot) as in a played game:
+    # host.install_headless_cancel, shared with the native probes (#4510).
+    host.install_headless_cancel()
     _transpile_view_statements("Trial")
     # ... and Accept's verdict pages call AddVfxAnchoredToPortrait (RVA
     # 0xd1170): scene instantiate + NEventLayout.AddVfxAnchoredToPortrait only.
@@ -785,8 +620,7 @@ def all_epochs():
 def unlock_state(profile=None):
     """The run's UnlockState: every epoch, or a save's `unlock_state` block
     ({unlocked_epochs, encounters_seen, number_of_runs}) when one is given."""
-    US = find("UnlockState")
-    ctor = [c for c in US.GetConstructors(ALL) if c.GetParameters().Length == 3][0]
+    ctor, tail = host.unlock_state_ctor()
     if profile is None:
         epochs, seen, runs = all_epochs(), [], 551
     else:
@@ -797,7 +631,7 @@ def unlock_state(profile=None):
     return ctor.Invoke(Array[Object]([
         generic_list(System.String, [String(e) for e in epochs]),
         generic_list(find("ModelId"), [deser.Invoke(None, Array[Object]([String(e)])) for e in seen]),
-        Int32(int(runs))]))
+        Int32(int(runs)), *tail]))
 
 
 def pick_acts(seed, unlocks):
@@ -819,7 +653,7 @@ def pick_acts(seed, unlocks):
         None, Array[Object]([rng, unlocks, False])))
 
 
-def new_run(character, ascension, seed, acts=None, net_id=1, profile=None):
+def new_run(character, ascension, seed, acts=None, net_id=1, profile=None, after_setup=None):
     Player_t = find("Player")
     cfnr = [m for m in Player_t.GetMethods(ALL) if str(m.Name) == "CreateForNewRun"
             and m.GetParameters().Length == 3][0]
@@ -832,16 +666,14 @@ def new_run(character, ascension, seed, acts=None, net_id=1, profile=None):
               else [call_static(ModelDb, "Get", find(a)) for a in acts])
     log("acts", acts=[str(prop(a, "Id")) for a in chosen])
     act_models = generic_list(find("ActModel"), [call(a, "ToMutable") for a in chosen])
-    RunState_t = find("RunState")
-    cfnr_run = [m for m in RunState_t.GetMethods(ALL)
-                if str(m.Name) == "CreateForNewRun"][0]
-    run = cfnr_run.Invoke(None, Array[Object]([
-        generic_list(Player_t, [player]), act_models,
-        generic_list(find("ModifierModel")),
-        Enum.Parse(find("GameMode"), "Standard"), Int32(ascension), String(seed)]))
+    run = host.create_for_new_run(generic_list(Player_t, [player]), act_models,
+                                  generic_list(find("ModifierModel")), ascension, seed)
     R = rm()
     _method(find("RunManager"), "SetUpNewSingleplayer").Invoke(
         R, Array[Object]([run, False, None]))
+    if after_setup is not None:
+        # The run's CardSelectorStack exists from here (host.use_local_selector).
+        after_setup(player)
     await_task(call(R, "FinalizeStartingRelics"), "FinalizeStartingRelics")
     call(R, "Launch")
     return run, player
@@ -989,7 +821,8 @@ class RunEnv:
         self.combat_picks = []        # choices the policy answered in a fight (_note_combat_pick)
         self._install_selectors()     # boots, after building the selector
         self.run, self.player = new_run(character, ascension, seed, acts=acts,
-                                        net_id=net_id, profile=profile)
+                                        net_id=net_id, profile=profile,
+                                        after_setup=self._install_run_selector)
         self._collect_checksums()
 
     # every decision funnels through here
@@ -1039,6 +872,12 @@ class RunEnv:
             "hand": [card_label(c) for c in hand],
             "options": [card_label(c) for c in options],
             "positions": [at(options[i]) for i in picks]})
+
+    def _install_run_selector(self, player):
+        """Install the local selector in the new run's CardSelectorStack
+        (v0.113.0 onward; v0.111.0 installed it in `_install_selectors`)."""
+        if self._local_scope is None:
+            self._local_scope = host.use_local_selector(self._selector)
 
     def _install_selectors(self):
         env = self
@@ -1118,8 +957,14 @@ class RunEnv:
         # played game opens a screen the harness has not got: a card reward
         # (`choose` below, CardReward/<OnSelect>d__49 RVA 0x3125b0 reads
         # get_Selector alone) and select_globally.
-        self._push_selector = _method(find("CardSelectCmd"), "PushSelector")
-        self._push_selector.Invoke(None, Array[Object]([self._selector, True]))
+        # From v0.113.0 the selectors live in the run's CardSelectorStack,
+        # which InitializeShared makes (v0.114.0 RunManager::
+        # SetUpNewSingleplayer RVA 0x4fc60 calls it at IL_0048): new_run
+        # installs the local one there (`_install_run_selector`) before the
+        # starting relics are finalized. v0.111.0's static stacks take it now.
+        self._local_scope = None
+        if host.has_static_selector_stacks():
+            self._local_scope = host.use_local_selector(self._selector)
 
         # RewardsSet.Offer in test mode (<Offer>d__33 RVA 0x313758) awaits
         # `testSelector(set)` when one is set (IL_0159-01c8), then requires the
@@ -1130,7 +975,7 @@ class RunEnv:
             rewards = list(prop(rewards_set, "Rewards"))
             env._offered = rewards
             picks = env.ask("rewards", [reward_obs(r) for r in rewards])
-            scope = env._push_selector.Invoke(None, Array[Object]([env._selector, False]))
+            scope = host.push_selector(env._selector, env.player)
             try:
                 for i in picks:
                     await_task(call(sync, "SelectLocalReward", rewards[i]),
@@ -1574,7 +1419,7 @@ class RunEnv:
         IL_0073-00ee, before ReserveChoiceId at IL_0104). Returns the scope
         to Dispose once the action has finished."""
         self.global_pick = set(cards)
-        return self._push_selector.Invoke(None, Array[Object]([self._selector, False]))
+        return host.push_selector(self._selector, self.player)
 
     @staticmethod
     def next_action_id():
@@ -2296,21 +2141,14 @@ class RunEnv:
         if i is None:
             call(sync, "SkipRelicLocally")
             return
-        from System import Action, Nullable
-        from System.Collections.Generic import List
-        from MegaCrit.Sts2.Core.Entities.TreasureRelicPicking import RelicPickingResult
         # PickRelicLocally -> OnPicked -> AwardRelics decides the outcome and
         # raises RelicsAwarded; the view grants it. NTreasureRoomRelicCollection/
         # <AnimateRelicAwards>d__31 (RVA 0x42496c, IL_0797-07fc): for every
         # result whose type is not Skipped (3), RelicCmd.Obtain(result.relic
         # .ToMutable(), result.player, -1). Headless, do that call here.
-        results = []
-        handler = Action[List[RelicPickingResult]](lambda rs: results.extend(list(rs)))
-        call(sync, "add_RelicsAwarded", handler)
-        try:
-            call(sync, "PickRelicLocally", Nullable[Int32](Int32(i)))
-        finally:
-            call(sync, "remove_RelicsAwarded", handler)
+        # host.pick_treasure_relic subscribes with the event's own delegate
+        # type: RelicsAwarded gained a bool in v0.113.0 (#4490).
+        results = host.pick_treasure_relic(sync, i)
         obtain = [m for m in find("RelicCmd").GetMethods(ALL) if str(m.Name) == "Obtain"
                   and m.GetParameters().Length == 3
                   and str(m.GetParameters()[0].ParameterType.Name) == "RelicModel"][0]
@@ -2323,8 +2161,11 @@ class RunEnv:
                        "treasure relic")
 
     def shop_step(self, max_buys=12, inv=None):
+        # The local inventory and the purchase go through host's merchant
+        # seam: the room's own inventory on v0.111.0, RunManager.
+        # MerchantSynchronizer from v0.113.0 (#4479).
         if inv is None:
-            inv = call(prop(self.run, "CurrentRoom"), "GetLocalInventory")
+            inv = host.merchant_inventory(prop(self.run, "CurrentRoom"))
         for _ in range(max_buys):
             stocked = [e for e in prop(inv, "AllEntries") if bool(prop(e, "IsStocked"))]
             entries = [e for e in stocked if bool(prop(e, "EnoughGold"))]
@@ -2332,11 +2173,7 @@ class RunEnv:
                          stock=[shop_obs(e) for e in stocked])
             if i is None:
                 return
-            e = entries[i]
-            wrapper = [m for m in e.GetType().GetMethods(ALL)
-                       if str(m.Name) == "OnTryPurchaseWrapper"][0]
-            args = [inv, False] + [True] * (wrapper.GetParameters().Length - 2)
-            await_task(wrapper.Invoke(e, Array[Object](args)), "shop purchase")
+            await_task(host.purchase_merchant_entry(inv, entries[i]), "shop purchase")
 
     def combat_step(self, max_actions=1500):
         """Play the current fight to its end through PlayCardAction /

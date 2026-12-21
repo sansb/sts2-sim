@@ -1,0 +1,313 @@
+{
+  "v0114_osty_window_high_five": {
+    "character": "Ironclad",
+    "relics": [
+      "BOUND_PHYLACTERY"
+    ],
+    "encounter": "TOADPOLES_WEAK",
+    "seed": "PROBE_OSTYWINDOW",
+    "deck": [
+      "HIGH_FIVE",
+      "DEFEND_IRONCLAD"
+    ],
+    "script": [
+      [
+        "arrange",
+        {
+          "hand": [
+            "HIGH_FIVE",
+            "DEFEND_IRONCLAD"
+          ],
+          "draw": [],
+          "discard": []
+        }
+      ],
+      [
+        "energy",
+        3
+      ],
+      [
+        "hp",
+        1,
+        20
+      ],
+      [
+        "hp",
+        2,
+        20
+      ],
+      [
+        "power",
+        1,
+        "ThornsPower",
+        2
+      ],
+      [
+        "hp",
+        3,
+        1
+      ],
+      [
+        "snap",
+        "root"
+      ],
+      [
+        "play",
+        "HIGH_FIVE"
+      ],
+      [
+        "snap",
+        "after"
+      ]
+    ]
+  },
+  "v0114_osty_window_high_five_no_thorns": {
+    "character": "Ironclad",
+    "relics": [
+      "BOUND_PHYLACTERY"
+    ],
+    "encounter": "TOADPOLES_WEAK",
+    "seed": "PROBE_OSTYWINDOW",
+    "deck": [
+      "HIGH_FIVE",
+      "DEFEND_IRONCLAD"
+    ],
+    "script": [
+      [
+        "arrange",
+        {
+          "hand": [
+            "HIGH_FIVE",
+            "DEFEND_IRONCLAD"
+          ],
+          "draw": [],
+          "discard": []
+        }
+      ],
+      [
+        "energy",
+        3
+      ],
+      [
+        "hp",
+        1,
+        20
+      ],
+      [
+        "hp",
+        2,
+        20
+      ],
+      [
+        "hp",
+        3,
+        1
+      ],
+      [
+        "snap",
+        "root"
+      ],
+      [
+        "play",
+        "HIGH_FIVE"
+      ],
+      [
+        "snap",
+        "after"
+      ]
+    ]
+  },
+  "v0114_osty_window_high_five_strength": {
+    "character": "Ironclad",
+    "relics": [
+      "BOUND_PHYLACTERY"
+    ],
+    "encounter": "TOADPOLES_WEAK",
+    "seed": "PROBE_OSTYWINDOW",
+    "deck": [
+      "HIGH_FIVE",
+      "DEFEND_IRONCLAD"
+    ],
+    "script": [
+      [
+        "arrange",
+        {
+          "hand": [
+            "HIGH_FIVE",
+            "DEFEND_IRONCLAD"
+          ],
+          "draw": [],
+          "discard": []
+        }
+      ],
+      [
+        "energy",
+        3
+      ],
+      [
+        "hp",
+        1,
+        20
+      ],
+      [
+        "hp",
+        2,
+        20
+      ],
+      [
+        "power",
+        1,
+        "ThornsPower",
+        2
+      ],
+      [
+        "hp",
+        3,
+        1
+      ],
+      [
+        "power",
+        3,
+        "StrengthPower",
+        3
+      ],
+      [
+        "snap",
+        "root"
+      ],
+      [
+        "play",
+        "HIGH_FIVE"
+      ],
+      [
+        "snap",
+        "after"
+      ]
+    ]
+  },
+  "v0114_osty_window_high_five_strength_no_thorns": {
+    "character": "Ironclad",
+    "relics": [
+      "BOUND_PHYLACTERY"
+    ],
+    "encounter": "TOADPOLES_WEAK",
+    "seed": "PROBE_OSTYWINDOW",
+    "deck": [
+      "HIGH_FIVE",
+      "DEFEND_IRONCLAD"
+    ],
+    "script": [
+      [
+        "arrange",
+        {
+          "hand": [
+            "HIGH_FIVE",
+            "DEFEND_IRONCLAD"
+          ],
+          "draw": [],
+          "discard": []
+        }
+      ],
+      [
+        "energy",
+        3
+      ],
+      [
+        "hp",
+        1,
+        20
+      ],
+      [
+        "hp",
+        2,
+        20
+      ],
+      [
+        "hp",
+        3,
+        1
+      ],
+      [
+        "power",
+        3,
+        "StrengthPower",
+        3
+      ],
+      [
+        "snap",
+        "root"
+      ],
+      [
+        "play",
+        "HIGH_FIVE"
+      ],
+      [
+        "snap",
+        "after"
+      ]
+    ]
+  },
+  "v0114_osty_window_poke": {
+    "character": "Ironclad",
+    "relics": [
+      "BOUND_PHYLACTERY"
+    ],
+    "encounter": "TOADPOLES_WEAK",
+    "seed": "PROBE_OSTYWINDOW",
+    "deck": [
+      "POKE",
+      "DEFEND_IRONCLAD"
+    ],
+    "script": [
+      [
+        "arrange",
+        {
+          "hand": [
+            "POKE",
+            "DEFEND_IRONCLAD"
+          ],
+          "draw": [],
+          "discard": []
+        }
+      ],
+      [
+        "energy",
+        3
+      ],
+      [
+        "hp",
+        1,
+        20
+      ],
+      [
+        "hp",
+        2,
+        20
+      ],
+      [
+        "power",
+        1,
+        "ThornsPower",
+        2
+      ],
+      [
+        "hp",
+        3,
+        1
+      ],
+      [
+        "snap",
+        "root"
+      ],
+      [
+        "play",
+        "POKE",
+        1
+      ],
+      [
+        "snap",
+        "after"
+      ]
+    ]
+  }
+}

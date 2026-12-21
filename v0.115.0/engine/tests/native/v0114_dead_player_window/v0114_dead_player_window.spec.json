@@ -1,0 +1,54 @@
+{
+ "v0114_red_skull_lizard_tail_lethal": {
+  "character": "Ironclad", "relics": ["RED_SKULL", "LIZARD_TAIL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["hp", 0, 45],
+   ["power", 1, "StrengthPower", 60],
+   ["power", 2, "StrengthPower", 60],
+   ["snap", "root"],
+   ["end"],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_red_skull_fairy_lethal": {
+  "character": "Ironclad", "relics": ["RED_SKULL"], "potions": ["FAIRY_IN_A_BOTTLE"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["hp", 0, 45],
+   ["power", 1, "StrengthPower", 60],
+   ["power", 2, "StrengthPower", 60],
+   ["snap", "root"],
+   ["end"],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_lizard_tail_lethal_no_red_skull": {
+  "character": "Ironclad", "relics": ["LIZARD_TAIL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["hp", 0, 45],
+   ["power", 1, "StrengthPower", 60],
+   ["power", 2, "StrengthPower", 60],
+   ["snap", "root"],
+   ["end"],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_red_skull_lethal_no_revive": {
+  "character": "Ironclad", "relics": ["RED_SKULL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["hp", 0, 45],
+   ["power", 1, "StrengthPower", 60],
+   ["power", 2, "StrengthPower", 60],
+   ["snap", "root"],
+   ["end"],
+   ["snap", "after"]
+  ]
+ }
+}

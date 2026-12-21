@@ -4270,26 +4270,38 @@ pub(crate) fn after_card_discarded(
     Ok(())
 }
 
-/// Bookmark's `AfterFlush`: one `AddUntilPlayed(-1)` row on a random flushed
-/// card whose local Energy cost is positive.
+/// Bookmark's `AfterFlush`: one `AddUntilPlayed(-1)` row on a random
+/// **retained** card whose local Energy cost is positive.
+///
+/// v0.111.0 `Bookmark::AfterFlush` (`0x910c8`): `IL_000c`-`001a` gates on
+/// `player == Owner`, `IL_001b` loads `arg4` (`retainedCards`, NOT `arg3`
+/// `flushedCards`), `IL_001d`-`0046` filters via `Bookmark/<>c::<AfterFlush>b__4_0`
+/// (`0x320216`: `!CostsX && GetWithModifiers(CostModifiers.Local) > 0`),
+/// `IL_0047`-`0054` returns early without drawing RNG when empty, and
+/// `IL_005b`-`0082` draws `CombatCardSelection.NextItem(candidates)` and calls
+/// `EnergyCost.AddUntilPlayed(-1, reduceOnly: false)`.
 ///
 /// The row lives in the chosen card's slot-7 payload, which the boundary
 /// emits only for a card carrying `CARD_FLAG_DEFAULT_PHYSICAL_STATE`
-/// (`HotBoundary::card_to_canonical_with_instance`). `flushed` is the caller's
-/// snapshot, and on the retaining path the cards are not in Discard yet, so
-/// the bit is set here on the snapshot and the caller commits it to the pile
-/// ([`super::draw::flush_hand`]). Without it the row was live in the engine
-/// and dropped from the canonical root, so a reloaded root charged the full
-/// cost (#3180, the #3176 class).
+/// (`HotBoundary::card_to_canonical_with_instance`). `retained` is the
+/// caller's Hand slice; the bit is set here and the caller commits it back to
+/// `PileId::Hand` ([`super::draw::flush_hand`] or the `!should_flush` branch
+/// of `end_player_turn`). Without it the row was live in the engine and
+/// dropped from the canonical root, so a reloaded root charged the full cost
+/// (#3180, the #3176 class).
 pub(crate) fn after_hand_flushed(
     catalog: &Catalog,
     state: &mut HotState,
-    flushed: &mut [HotCard],
+    retained: &mut [HotCard],
 ) -> Result<(), EngineRefusal> {
     if state.history.over || !catalog.hooks().owns(RelicId::RelicBookmark) {
         return Ok(());
     }
-    let candidates = flushed
+    if retained.is_empty() {
+        crate::coverage::record_relic(RelicId::RelicBookmark);
+        return Ok(());
+    }
+    let candidates = retained
         .iter()
         .copied()
         .filter(|card| {
@@ -4325,7 +4337,7 @@ pub(crate) fn after_hand_flushed(
                 reduce_only: false,
             },
         );
-        let live = flushed
+        let live = retained
             .iter_mut()
             .find(|card| card.uid == chosen.uid)
             .ok_or(EngineRefusal::ContinuationNotModeled)?;
@@ -8975,8 +8987,10 @@ mod tests {
         assert!(state.exact_piles);
     }
 
-    /// #3180 sweep: Bookmark's `UntilPlayed` `-1` row is the same shape, on
-    /// whichever card it picks. A plain Strike carries no slot-7 bit.
+    /// #3180 sweep + `Bookmark::AfterFlush` (`0x910c8` IL_001b): Bookmark
+    /// discounts a retained card (setting its slot-7 bit so the `UntilPlayed`
+    /// `-1` row survives canonical reload) and never touches flushed cards or
+    /// `CombatCardSelection` RNG when nothing retains.
     #[test]
     fn bookmark_discount_survives_the_canonical_root() {
         let mut builder = CatalogBuilder::new();
@@ -8987,36 +9001,72 @@ mod tests {
                 enchantment: None,
             })
             .unwrap();
+        let sow = builder
+            .intern(CardIdentity {
+                id: CardId::Sow,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .unwrap();
         builder.set_relics(&[RelicId::RelicBookmark]).unwrap();
         let catalog = builder.build();
+
+        // Non-retained Strike flushes to Discard untouched and draws no RNG.
+        let mut flushed_only = state_with_seeded_selection();
+        let sel_before = flushed_only.rng.get(RngStream::Sel);
+        flushed_only.next_card_uid = 2;
+        flushed_only
+            .piles
+            .get_mut(PileId::Hand)
+            .make_mut()
+            .push(HotCard {
+                uid: 1,
+                atom: strike,
+                flags: 0,
+            });
+        super::super::draw::flush_hand(&mut flushed_only, &catalog, &mut Vec::new()).unwrap();
+        let discarded = flushed_only.piles.get(PileId::Discard).as_slice()[0];
+        assert_eq!(discarded.flags & CARD_FLAG_DEFAULT_PHYSICAL_STATE, 0);
+        assert_eq!(reloaded_energy_cost(&flushed_only, &catalog, 1), 1);
+        assert_eq!(flushed_only.rng.get(RngStream::Sel), sel_before);
+
+        // Innate-Retain card (plain `flags: 0`, no prior physical state) stays
+        // in Hand, receives Bookmark's `-1`, gets slot-7 marked, and reloads at
+        // the discounted cost.
         let mut state = state_with_seeded_selection();
+        let sel_before_retain = state.rng.get(RngStream::Sel);
         state.next_card_uid = 2;
         state.piles.get_mut(PileId::Hand).make_mut().push(HotCard {
             uid: 1,
-            atom: strike,
+            atom: sow,
             flags: 0,
         });
-        assert_eq!(reloaded_energy_cost(&state, &catalog, 1), 1);
+        let base_cost = reloaded_energy_cost(&state, &catalog, 1);
+        assert!(base_cost > 0);
 
         super::super::draw::flush_hand(&mut state, &catalog, &mut Vec::new()).unwrap();
 
-        let live = state.piles.get(PileId::Discard).as_slice()[0];
+        let live = state.piles.get(PileId::Hand).as_slice()[0];
         assert_eq!(
             super::super::play::resolved_local_energy_cost(
                 &state,
                 live,
-                catalog.spec(strike).unwrap()
+                catalog.spec(sow).unwrap()
             ),
-            0
+            base_cost - 1
         );
-        assert_eq!(reloaded_energy_cost(&state, &catalog, 1), 0);
+        assert_eq!(reloaded_energy_cost(&state, &catalog, 1), base_cost - 1);
         assert_ne!(live.flags & CARD_FLAG_DEFAULT_PHYSICAL_STATE, 0);
         assert!(state.exact_piles);
+        assert_eq!(
+            state.rng.get(RngStream::Sel).counter,
+            sel_before_retain.counter + 1
+        );
     }
 
-    /// The retaining flush is a second path: the relic runs on the discarded
-    /// partition before those cards reach Discard, so the bit has to travel
-    /// on the snapshot. The retained Strike stays in Hand, untouched.
+    /// Mixed hand: Bookmark (`0x910c8` IL_001b `arg4 = retainedCards`) picks
+    /// from the retained partition in Hand, leaving the discarded card in
+    /// Discard untouched.
     #[test]
     fn bookmark_discount_survives_the_canonical_root_beside_a_retained_card() {
         let mut builder = CatalogBuilder::new();
@@ -9061,11 +9111,57 @@ mod tests {
             [HotCard {
                 uid: 2,
                 atom: strike,
-                flags: CARD_FLAG_DEFAULT_PHYSICAL_STATE,
+                flags: 0,
             }]
         );
-        assert_eq!(reloaded_energy_cost(&state, &catalog, 1), 1);
-        assert_eq!(reloaded_energy_cost(&state, &catalog, 2), 0);
+        assert_eq!(reloaded_energy_cost(&state, &catalog, 1), 0);
+        assert_eq!(reloaded_energy_cost(&state, &catalog, 2), 1);
+    }
+
+    /// Native `CombatManager/<FlushPlayerHand>d__140::MoveNext` (`0x3f5db0`):
+    /// when `!Hook.ShouldFlush` (e.g. Runic Pyramid), every Hand card enters
+    /// `cardsToRetain` and `Bookmark::AfterFlush` still discounts one of them
+    /// (marking slot-7 on a plain `flags: 0` card).
+    #[test]
+    fn bookmark_discounts_hand_card_when_runic_pyramid_skips_flush() {
+        let mut builder = CatalogBuilder::new();
+        let strike = builder
+            .intern(CardIdentity {
+                id: CardId::StrikeIronclad,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .unwrap();
+        builder
+            .set_relics(&[RelicId::RelicRunicPyramid, RelicId::RelicBookmark])
+            .unwrap();
+        builder.intern_monster(MonsterKind::Toadpole).unwrap();
+        let catalog = builder.build();
+        let mut state = state_with_seeded_selection();
+        state.hp = 50;
+        state.max_hp = 50;
+        state.next_card_uid = 2;
+        state.piles.get_mut(PileId::Hand).make_mut().push(HotCard {
+            uid: 1,
+            atom: strike,
+            flags: 0,
+        });
+        state
+            .monsters_mut()
+            .push(HotMonster::new(MonsterKind::Toadpole, 30));
+
+        super::super::turn::end_player_turn(&mut state, &catalog, &mut Vec::new()).unwrap();
+
+        let live = state
+            .piles
+            .get(PileId::Hand)
+            .as_slice()
+            .iter()
+            .copied()
+            .find(|c| c.uid == 1)
+            .expect("Strike stays in Hand under Runic Pyramid");
+        assert_ne!(live.flags & CARD_FLAG_DEFAULT_PHYSICAL_STATE, 0);
+        assert_eq!(reloaded_energy_cost(&state, &catalog, 1), 0);
     }
 
     /// #3247: `MummifiedHand::AfterCardPlayed` RVA `0x97148` gates only on

@@ -1528,6 +1528,10 @@ pub struct LegalActionBuffer {
     /// being written out one action per answer.
     probe_ordinals: bool,
     probed_ordinals: u32,
+    /// Skip potion enumeration and validation ([`legal_actions_without_potions`]
+    /// and non-potion checks in [`action_is_offered`]). The belt state on
+    /// `HotState` is untouched so belt-reading relics (Belt Buckle) are unchanged.
+    skip_potions: bool,
 }
 
 impl LegalActionBuffer {
@@ -1571,6 +1575,7 @@ fn append_selection_ordinals(buffer: &mut LegalActionBuffer, count: u32) {
 pub(crate) fn action_is_offered(state: &HotState, catalog: &Catalog, action: &Action) -> bool {
     let mut buffer = LegalActionBuffer {
         probe_ordinals: true,
+        skip_potions: !matches!(action, Action::UsePotion { .. }),
         ..LegalActionBuffer::default()
     };
     if legal_actions_into(state, catalog, &mut buffer).contains(action) {
@@ -2224,51 +2229,53 @@ pub fn legal_actions_into<'a>(
     // Python iterates the authoritative nullable belt in ascending slot
     // order. Duplicate identities are deliberately not deduplicated: using
     // either physical slot changes the subsequent sparse topology.
-    for (slot, potion) in state.fanouts.potion_slots().iter().copied().enumerate() {
-        let Some(potion) = potion else {
-            continue;
-        };
-        if potion == PotionId::FairyInABottle {
-            // Usage.Passive: only ShouldDie may consume this potion.
-            continue;
-        }
-        let Ok(slot) = u8::try_from(slot) else {
-            buffer.actions.clear();
-            return &buffer.actions;
-        };
-        if !potions::potion_target_roster_is_exact(state, potion) {
-            // One skip ahead of *both* the enemy-targeted loop and the
-            // target-less append, so an unrepresentable pick narrows every
-            // target kind alike. Since #2497 no live local Osty reaches here
-            // for a supported body (no supported body is AnyAlly); a live
-            // teammate still does for the kind-5 bodies. The target-less arm
-            // reaches the same skip through `validate_potion_action`.
-            continue;
-        }
-        if potion_targets_enemy(potion) {
-            buffer.actions.extend(
-                buffer
-                    .targets
-                    .iter()
-                    .copied()
-                    .filter(|target| {
-                        potions::target_application_is_exact(
-                            state,
-                            potion,
-                            usize::from(*target),
-                            false,
-                        )
-                        .is_ok()
-                    })
-                    .map(|target| Action::UsePotion {
-                        slot,
-                        target: Some(target),
-                    }),
-            );
-        } else {
-            let action = Action::UsePotion { slot, target: None };
-            if validate_potion_action(state, catalog, slot, None).is_ok() {
-                buffer.actions.push(action);
+    if !buffer.skip_potions {
+        for (slot, potion) in state.fanouts.potion_slots().iter().copied().enumerate() {
+            let Some(potion) = potion else {
+                continue;
+            };
+            if potion == PotionId::FairyInABottle {
+                // Usage.Passive: only ShouldDie may consume this potion.
+                continue;
+            }
+            let Ok(slot) = u8::try_from(slot) else {
+                buffer.actions.clear();
+                return &buffer.actions;
+            };
+            if !potions::potion_target_roster_is_exact(state, potion) {
+                // One skip ahead of *both* the enemy-targeted loop and the
+                // target-less append, so an unrepresentable pick narrows every
+                // target kind alike. Since #2497 no live local Osty reaches here
+                // for a supported body (no supported body is AnyAlly); a live
+                // teammate still does for the kind-5 bodies. The target-less arm
+                // reaches the same skip through `validate_potion_action`.
+                continue;
+            }
+            if potion_targets_enemy(potion) {
+                buffer.actions.extend(
+                    buffer
+                        .targets
+                        .iter()
+                        .copied()
+                        .filter(|target| {
+                            potions::target_application_is_exact(
+                                state,
+                                potion,
+                                usize::from(*target),
+                                false,
+                            )
+                            .is_ok()
+                        })
+                        .map(|target| Action::UsePotion {
+                            slot,
+                            target: Some(target),
+                        }),
+                );
+            } else {
+                let action = Action::UsePotion { slot, target: None };
+                if validate_potion_action(state, catalog, slot, None).is_ok() {
+                    buffer.actions.push(action);
+                }
             }
         }
     }
@@ -2307,6 +2314,18 @@ pub fn legal_actions_checked<'a>(
 /// [`legal_actions_into`] instead.
 pub fn legal_actions(state: &HotState, catalog: &Catalog) -> Vec<Action> {
     let mut buffer = LegalActionBuffer::new();
+    let _ = legal_actions_into(state, catalog, &mut buffer);
+    buffer.actions
+}
+
+/// [`legal_actions`] skipping potion enumeration and validation (for drivers
+/// like `deck_output` that never use potions, without altering the belt state
+/// that relics like Belt Buckle read).
+pub fn legal_actions_without_potions(state: &HotState, catalog: &Catalog) -> Vec<Action> {
+    let mut buffer = LegalActionBuffer {
+        skip_potions: true,
+        ..LegalActionBuffer::default()
+    };
     let _ = legal_actions_into(state, catalog, &mut buffer);
     buffer.actions
 }
@@ -2461,7 +2480,12 @@ pub(crate) fn action_is_legal_modulo_hand_dedupe(
     if matches!(action, Action::Select { .. }) {
         return action_is_offered(state, catalog, action);
     }
-    legal_actions(state, catalog)
+    let offered = if matches!(action, Action::UsePotion { .. }) {
+        legal_actions(state, catalog)
+    } else {
+        legal_actions_without_potions(state, catalog)
+    };
+    offered
         .iter()
         .any(|offered| action_matches_modulo_hand_dedupe(state, offered, action))
 }
@@ -3051,13 +3075,7 @@ fn apply_legacy_body(
         events.clear();
         return Err(refusal);
     }
-    if next.fanouts.void_form_end_turn_requested()
-        && next.frames.is_empty()
-        && next.pending.is_none()
-    {
-        service_void_form_end_turn(&mut next, catalog, events, false)?;
-    }
-    draw::publish_removed_draw_objects(&mut next)?;
+    finish_action(&mut next, catalog, events, false)?;
     Ok(next)
 }
 
@@ -3597,14 +3615,29 @@ fn apply_action_into_replay(
         events.clear();
         return Err(refusal);
     }
+    finish_action(&mut next, catalog, events, true)?;
+    Ok(next)
+}
+
+/// The tail every action shares once its body has run: the deferred Void
+/// Form end of turn, the removed draw objects, and the corpse of a
+/// player who died this action (#4513).
+#[inline(always)]
+fn finish_action(
+    next: &mut HotState,
+    catalog: &Catalog,
+    events: &mut Vec<Event>,
+    replay: bool,
+) -> Result<(), EngineRefusal> {
     if next.fanouts.void_form_end_turn_requested()
         && next.frames.is_empty()
         && next.pending.is_none()
     {
-        service_void_form_end_turn(&mut next, catalog, events, true)?;
+        service_void_form_end_turn(next, catalog, events, replay)?;
     }
-    draw::publish_removed_draw_objects(&mut next)?;
-    Ok(next)
+    draw::publish_removed_draw_objects(next)?;
+    // A player who died this action leaves the corpse native leaves.
+    damage::strip_dead_player_powers_at_action_end(next, catalog, events)
 }
 
 /// Service Void Form's deferred native EndTurn only after the root action has
@@ -3644,6 +3677,7 @@ fn service_void_form_end_turn(
     native_checkpoint::observe(
         native_checkpoint::NativeCheckpointKind::VoidFormEndTurnRequest,
         state,
+        catalog,
     );
     state.fanouts.set_void_form_end_turn_requested(false);
     if replay && catalog.requires_action_replay() && !state.history.over {
@@ -17559,6 +17593,7 @@ mod tests {
 
         assert_eq!(recorded.len(), 1);
         let (kind, checkpoint) = &recorded[0];
+        let checkpoint = checkpoint.as_ref().unwrap();
         assert_eq!(
             *kind,
             native_checkpoint::NativeCheckpointKind::VoidFormEndTurnRequest
@@ -24135,5 +24170,56 @@ mod tests {
             apply_action(&state, &catalog, &Action::EndTurn).unwrap_err(),
             EngineRefusal::CombatOver
         );
+    }
+
+    #[test]
+    fn legal_actions_without_potions_and_action_is_offered_keep_potion_split_exact() {
+        let (mut state, catalog) = fixture();
+        assert!(state.fanouts.set_potion_belt(
+            vec![Some(PotionId::BlockPotion), Some(PotionId::FirePotion)],
+            false,
+            false,
+            false,
+            false,
+            true,
+        ));
+        let all = legal_actions(&state, &catalog);
+        let potions: Vec<_> = all
+            .iter()
+            .copied()
+            .filter(|a| matches!(a, Action::UsePotion { .. }))
+            .collect();
+        assert!(
+            potions.iter().any(|a| matches!(
+                a,
+                Action::UsePotion {
+                    slot: 0,
+                    target: None
+                }
+            )) && potions.iter().any(|a| matches!(
+                a,
+                Action::UsePotion {
+                    slot: 1,
+                    target: Some(_)
+                }
+            )),
+            "both targetless and enemy-targeted belt potions must be offered: {potions:?}"
+        );
+        let expected_no_potions: Vec<_> = all
+            .iter()
+            .copied()
+            .filter(|a| !matches!(a, Action::UsePotion { .. }))
+            .collect();
+        assert_eq!(
+            legal_actions_without_potions(&state, &catalog),
+            expected_no_potions
+        );
+        for action in &all {
+            assert!(action_is_offered(&state, &catalog, action), "{action:?}");
+            assert!(
+                action_is_legal_modulo_hand_dedupe(&state, &catalog, action),
+                "{action:?}"
+            );
+        }
     }
 }

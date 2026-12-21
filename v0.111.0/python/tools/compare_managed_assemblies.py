@@ -18,12 +18,43 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import dnfile
 from dncil.cil.body import CilMethodBody
 from dncil.cil.body.reader import CilMethodBodyReaderBase
 from dncil.cil.error import MethodBodyFormatError
+
+
+# Compiler-generated names carry build-local ordinals: a rebuild that adds one
+# lambda renumbers every later closure, state machine and cache field in the
+# same type.  `erase_ordinals` maps them to a stable placeholder, so a body
+# pairs with its predecessor by name and its own IL decides whether it changed.
+ORDINAL_PATTERNS = (
+    (re.compile(r"<>c__DisplayClass\d+_\d+"), "<>c__DisplayClass#"),
+    (re.compile(r"<([^<>]*)>d__\d+"), r"<\1>d__#"),
+    (re.compile(r"<([^<>]*)>b__\d+(_\d+)?"), r"<\1>b__#"),
+    (re.compile(r"<([^<>]*)>g__([^|]*)\|\d+_\d+"), r"<\1>g__\2|#"),
+    (re.compile(r"<>9__\d+_\d+"), "<>9__#"),
+    (re.compile(r"<>c__\d+"), "<>c__#"),
+    (re.compile(r"<>f__AnonymousType\d+"), "<>f__AnonymousType#"),
+    (re.compile(r"<>u__\d+"), "<>u__#"),
+    (re.compile(r"<>7__wrap\d+"), "<>7__wrap#"),
+    (re.compile(r"<>s__\d+"), "<>s__#"),
+    (re.compile(r"<(\w+)>5__\d+"), r"<\1>5__#"),
+    (re.compile(r"<PrivateImplementationDetails>::[0-9A-F]{64}"),
+     "<PrivateImplementationDetails>::#"),
+    (re.compile(r"__StaticArrayInitTypeSize=\d+"),
+     "__StaticArrayInitTypeSize=#"),
+)
+
+
+def erase_ordinals(text: str) -> str:
+    for pattern, replacement in ORDINAL_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 class RawReader(CilMethodBodyReaderBase):
@@ -93,11 +124,17 @@ class AssemblyInventory:
         0x16: "typedref", 0x18: "native-int", 0x19: "native-uint",
         0x1C: "object",
     }
+    # Every opcode whose operand is a metadata token (ECMA-335 III).  A
+    # missing entry hashes the raw build-local token, so an unchanged body
+    # reads as changed: before stelem/stobj/ldelem/ldobj/ldvirtftn joined
+    # this set, the v0.111.0 -> v0.113.0 scan over-reported changed bodies.
     TOKEN_OPS = {
-        "box", "call", "callvirt", "castclass", "constrained.",
-        "initobj", "isinst", "ldelema", "ldfld", "ldflda", "ldftn",
-        "ldsfld", "ldsflda", "ldstr", "ldtoken", "newarr", "newobj",
-        "sizeof", "stfld", "stsfld", "unbox", "unbox.any",
+        "box", "call", "callvirt", "castclass", "constrained.", "cpobj",
+        "initobj", "isinst", "jmp", "ldelem", "ldelema", "ldfld",
+        "ldflda", "ldftn", "ldobj", "ldsfld", "ldsflda", "ldstr",
+        "ldtoken", "ldvirtftn", "mkrefany", "newarr", "newobj",
+        "refanyval", "sizeof", "stelem", "stfld", "stobj", "stsfld",
+        "unbox", "unbox.any",
     }
 
     def __init__(self, path: Path) -> None:
@@ -122,6 +159,7 @@ class AssemblyInventory:
         self._typeref_names: dict[int, str] = {}
         self._field_keys: dict[int, str] = {}
         self._method_keys: dict[int, str] = {}
+        self.ordinal_digests: dict[int, str] = {}
 
     @staticmethod
     def _flags(row) -> int:
@@ -370,6 +408,8 @@ class AssemblyInventory:
             ]
             payload = json.dumps(
                 normalized, sort_keys=True, separators=(",", ":"))
+            self.ordinal_digests[rid] = hashlib.sha256(
+                erase_ordinals(payload).encode()).hexdigest()
             return hashlib.sha256(payload.encode()).hexdigest(), None
         except (MethodBodyFormatError, ValueError, TypeError, IndexError) \
                 as error:
@@ -392,6 +432,7 @@ class AssemblyInventory:
             for rid, row in enumerate(self.md.MethodDef.rows, 1)
         }
         bodies = {}
+        ordinal_bodies = {}
         parse_errors = {}
         for rid, row in enumerate(self.md.MethodDef.rows, 1):
             if not row.Rva:
@@ -402,6 +443,7 @@ class AssemblyInventory:
                 parse_errors[key] = error
             else:
                 bodies[key] = digest
+                ordinal_bodies[key] = self.ordinal_digests[rid]
 
         return {
             "path": str(self.path),
@@ -420,6 +462,7 @@ class AssemblyInventory:
             "fields": fields,
             "methods": methods,
             "bodies": bodies,
+            "ordinal_bodies": ordinal_bodies,
             "parse_error_details": parse_errors,
         }
 
@@ -433,6 +476,37 @@ def delta(old: dict, new: dict, key: str) -> dict:
         "changed": sorted(name for name in shared
                           if before[name] != after[name]),
     }
+
+
+def ordinal_body_delta(old: dict, new: dict) -> dict:
+    """Pair bodies by ordinal-erased name; compare ordinal-erased IL.
+
+    Several bodies can share an erased name (two closures in one method).
+    Such a group is unchanged when the multisets of erased digests agree;
+    otherwise the group's name is reported changed once.  `ordinal_only`
+    counts names whose raw identity or digest moved but whose erased IL did
+    not -- the renumbering this pass exists to discount.
+    """
+    groups: dict[str, list[list[tuple[str, str, str]]]] = \
+        defaultdict(lambda: [[], []])
+    for side, inventory in enumerate((old, new)):
+        for key, digest in inventory["ordinal_bodies"].items():
+            groups[erase_ordinals(key)][side].append(
+                (digest, key, inventory["bodies"][key]))
+    result: dict[str, list[str]] = {
+        "added": [], "removed": [], "changed": [], "ordinal_only": []}
+    for name, (before, after) in sorted(groups.items()):
+        if not before:
+            result["added"].append(name)
+        elif not after:
+            result["removed"].append(name)
+        elif Counter(d for d, _, _ in before) != \
+                Counter(d for d, _, _ in after):
+            result["changed"].append(name)
+        elif sorted((k, r) for _, k, r in before) != \
+                sorted((k, r) for _, k, r in after):
+            result["ordinal_only"].append(name)
+    return result
 
 
 def summarize(change: dict) -> dict:
@@ -450,6 +524,7 @@ def main() -> None:
     new = AssemblyInventory(args.new).inventory()
     changes = {key: delta(old, new, key)
                for key in ("types", "fields", "methods", "bodies")}
+    ordinal = ordinal_body_delta(old, new)
     report = {
         "old": {key: old[key] for key in
                 ("path", "sha256", "mvid", "counts",
@@ -460,6 +535,10 @@ def main() -> None:
         "summary": {key: summarize(value)
                     for key, value in changes.items()},
         "delta": changes,
+        "ordinal_erased_bodies": {
+            "summary": summarize(ordinal),
+            "delta": ordinal,
+        },
     }
     encoded = json.dumps(report, indent=1, sort_keys=True) + "\n"
     if args.output:

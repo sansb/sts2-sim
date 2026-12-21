@@ -97,6 +97,11 @@ fn queen_capture_matches_every_completed_native_action() {
     assert_eq!(checked, 28);
     assert_eq!((state.turn, state.hp), (5, 0));
     assert!(state.history.over);
+    // The last step's digest is the engine's own (the capture has no
+    // checkpoint after the death). Since #4513 the action's end strips the
+    // dead player's powers, as `Creature::RemoveAllPowersAfterDeath` does with
+    // no Illusion on the roster, so the corpse holds none.
+    assert!(state.powers.is_empty(), "{:?}", state.powers);
 }
 
 #[test]

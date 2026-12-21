@@ -52,6 +52,26 @@ harmony_asm = Assembly.LoadFrom(str(GAME / "0Harmony.dll"))
 ALL = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance
 
 
+def unlock_state_ctor():
+    """`UnlockState(IEnumerable<string> epochs, IEnumerable<ModelId> seen,
+    int numberOfRuns[, int wongoPoints])` and the trailing args a caller
+    appends after its own three.
+
+    v0.115.0 adds the fourth parameter (`UnlockState::.ctor` RVA 0xda10,
+    IL_0051-IL_0054): it only stores `WongoPoints`, which no card, potion,
+    relic or map read consults, so a fresh profile's 0 keeps every probe's
+    result what it was on v0.114.0 and earlier, where the 3-argument
+    constructor (RVA 0xd548) had no such field.
+    """
+    from System import Int32
+    us_t = T("UnlockState")
+    for c in us_t.GetConstructors(ALL):
+        ps = c.GetParameters()
+        if ps.Length in (3, 4) and ps[0].ParameterType.IsGenericType:
+            return c, [Int32(0)] * (ps.Length - 3)
+    raise LookupError("no list constructor on UnlockState")
+
+
 def T(name, from_asm=None):
     t = (from_asm or asm).GetType(name)
     if t is None:
@@ -157,6 +177,297 @@ def start_combat_internal(combat_manager):
         owner = owner.BaseType
     assert turn_state is not None, "SetUpCombat did not create _turnState"
     return candidate.Invoke(combat_manager, Array[Object]([turn_state]))
+
+
+# ------------------------------------------- build-gated construction seams
+# The test seams below changed shape between builds. Each helper picks the
+# shape by the signature the loaded sts2.dll declares (which is the build:
+# v0.111.0 has one shape, v0.113.0 onward the other) and refuses by name on
+# a shape it does not know, rather than guessing an argument list (#4475).
+
+def _by_param_name(member, given, what):
+    names = [str(p.Name) for p in member.GetParameters()]
+    unknown = [n for n in names if n not in given]
+    if unknown:
+        raise RuntimeError(f"{what}: unknown parameter(s) {unknown} on this build; "
+                           "read the new signature before passing anything")
+    return Array[Object]([given[n] for n in names])
+
+
+def create_for_test(players, acts, modifiers, ascension, seed):
+    """`RunState.CreateForTest` for a Standard run.
+
+    v0.111.0: (players, acts, modifiers, gameMode, ascensionLevel, seed).
+    v0.113.0 onward, v0.113.1 and v0.114.0 included: `isCustomGame` sits
+    between gameMode and ascensionLevel. v0.114.0 `RunState::CreateForTest`
+    RVA 0x52bb8 hands it (arg4) to CreateShared at IL_0076 beside gameMode
+    (IL_0075); a Standard run is not a custom game, so it is false.
+    """
+    from System import Enum, Int32
+    cft = method(T("RunState"), "CreateForTest")
+    given = {"players": players, "acts": acts, "modifiers": modifiers,
+             "gameMode": Enum.Parse(T("GameMode"), "Standard"),
+             "isCustomGame": Boolean(False),
+             "ascensionLevel": Int32(int(ascension)), "seed": seed}
+    return cft.Invoke(None, _by_param_name(cft, given, "RunState.CreateForTest"))
+
+
+def create_for_new_run(players, acts, modifiers, ascension, seed):
+    """`RunState.CreateForNewRun` for a Standard run.
+
+    v0.113.0 onward (v0.113.0, v0.113.1 and v0.114.0 read) `bool isCustom`
+    sits between gameMode and ascensionLevel; v0.111.0 has none. The game's
+    own caller, NGame/<StartNewSingleplayerRun>d__145::MoveNext RVA
+    0x46fa98, passes its `isCustomGame` argument there (IL_0068); a Standard
+    run started from character select is not a custom game, so it is false.
+    """
+    from System import Enum, Int32, String
+    cfnr = method(T("RunState"), "CreateForNewRun")
+    given = {"players": players, "acts": acts, "modifiers": modifiers,
+             "gameMode": Enum.Parse(T("GameMode"), "Standard"),
+             "isCustom": Boolean(False),
+             "ascensionLevel": Int32(int(ascension)), "seed": String(seed)}
+    return cfnr.Invoke(None, _by_param_name(cfnr, given, "RunState.CreateForNewRun"))
+
+
+def ascension_manager(level):
+    """`AscensionManager` for a Standard run at `level`: `(Int32 level)` up to
+    v0.111.0, `(GameMode gameMode, Int32 level)` from v0.113.0."""
+    from System import Enum, Int32
+    ctors = [c for c in T("AscensionManager").GetConstructors(ALL) if not c.IsStatic
+             and str(c.GetParameters()[c.GetParameters().Length - 1].ParameterType.Name) == "Int32"]
+    assert len(ctors) == 1, f"AscensionManager: {len(ctors)} Int32-level constructors"
+    given = {"gameMode": Enum.Parse(T("GameMode"), "Standard"),
+             "level": Int32(int(level))}
+    return ctors[0].Invoke(_by_param_name(ctors[0], given, "AscensionManager"))
+
+
+def combat_state(encounter, run):
+    """`new CombatState(...)` the way the game's own `CombatRoom` builds it.
+
+    v0.111.0 `CombatRoom::.ctor` RVA 0x58960 passes the run's Modifiers,
+    BadgeModels and MultiplayerScalingModel (IL_0046, IL_0052, IL_005e).
+    v0.113.0 onward the constructor takes `runModels` and `dominion` in place
+    of the scaling model; v0.114.0 `CombatRoom::.ctor` RVA 0x5d384 passes
+    `IRunState::get_RunModels` (IL_005e) and `IRunState::get_Dominion`
+    (IL_006a) into `newobj CombatState::.ctor` (IL_006f).
+    """
+    ctors = [c for c in T("CombatState").GetConstructors(ALL) if not c.IsStatic]
+    assert len(ctors) == 1, f"CombatState: {len(ctors)} instance constructors"
+    given = {"encounter": encounter, "runState": run}
+    for name, run_prop in (("modifiers", "Modifiers"), ("badgeModels", "BadgeModels"),
+                           ("multiplayerScalingModel", "MultiplayerScalingModel"),
+                           ("runModels", "RunModels"), ("dominion", "Dominion")):
+        if any(str(p.Name) == name for p in ctors[0].GetParameters()):
+            given[name] = prop(run, run_prop)
+    return ctors[0].Invoke(_by_param_name(ctors[0], given, "CombatState"))
+
+
+def upgrade_internal(card):
+    """`CardModel.UpgradeInternal` on a card outside combat (a deck card).
+
+    v0.114.0 added `bool silent` (`CardModel::UpgradeInternal` RVA 0x845b0):
+    it only skips invoking the `Upgraded` event (IL_0044-0045 branch over
+    IL_0047-0052). v0.113.1 (RVA 0x83eec) always invokes it, so false keeps
+    the earlier builds' behaviour.
+    """
+    m = method(card.GetType(), "UpgradeInternal")
+    given = {"silent": Boolean(False)}
+    args = _by_param_name(m, given, "CardModel.UpgradeInternal")
+    return m.Invoke(card, args if args.Length else None)
+
+
+def use_local_selector(selector):
+    """Install `selector` as the local player's card selector; returns the
+    scope (Dispose it to remove the selector).
+
+    v0.111.0: `CardSelectCmd.PushSelector(selector, localOnly: true)`
+    (RVA 0x131900) pushes on the static `_localSelectorStack`, which
+    `CardSelectCmd.get_LocalSelector` peeks.
+    v0.113.0 onward there is no `PushSelector` on CardSelectCmd: the local
+    selector is the field `CardSelectorStack._localSelector` of
+    `RunManager.Instance.CardSelectorStack`, which `RunManager::
+    InitializeShared` (v0.114.0 RVA 0x4ff78) creates at IL_00d6-00db, so call
+    this after InitializeShared. v0.114.0 `CardSelectorStack::
+    UseLocalSelector` RVA 0x154d27 sets it (IL_0014-0016) unless one is
+    already set (it throws, IL_0001-0013), and `CardSelectCmd/
+    <FromCombatPile>d__6::MoveNext` RVA 0x444b30 reads it through
+    `RunManager::get_CardSelectorStack` / `get_LocalSelector` at
+    IL_02bb-02c5, after the choice pause, as v0.111.0 read its stack.
+    """
+    if has_static_selector_stacks():
+        return method(T("CardSelectCmd"), "PushSelector", 2).Invoke(
+            None, Array[Object]([selector, Boolean(True)]))
+    rmi = call_static(T("RunManager"), "get_Instance")
+    stack = prop(rmi, "CardSelectorStack")
+    if stack is None:
+        raise RuntimeError("RunManager.CardSelectorStack is unset: call "
+                           "use_local_selector after InitializeShared")
+    return call(stack, "UseLocalSelector", selector)
+
+
+def has_static_selector_stacks():
+    """True on v0.111.0, whose selectors live in `CardSelectCmd`'s static
+    stacks; False from v0.113.0, where they live in the run's
+    `RunManager.CardSelectorStack` (made per run by InitializeShared)."""
+    return any(str(m.Name) == "PushSelector" for m in T("CardSelectCmd").GetMethods(ALL))
+
+
+def push_selector(selector, player):
+    """Push `selector` as the (non-local) selector that answers `player`'s
+    selections on the test path; returns the scope to Dispose.
+
+    v0.111.0: `CardSelectCmd.PushSelector(selector, localOnly: false)`
+    (RVA 0x131900) pushes on the static `_selectorStack` that
+    `CardSelectCmd.get_Selector` peeks (CardReward/<OnSelect>d__49 RVA
+    0x3125b0 IL_0172).
+    v0.113.0 onward the stack is per player: v0.114.0 `CardSelectorStack::
+    PushSelector` RVA 0x154d04 pushes on `GetSelectorStackForPlayer(player)`
+    (IL_000c-0016), which `CardSelectorStack::GetSelector` RVA 0x154c10
+    peeks (IL_000c-0028), as CardReward/<OnSelect>d__50 RVA 0x354194 does at
+    IL_017c and CardSelectCmd/<FromCombatPile>d__6 at IL_00a5.
+    """
+    if has_static_selector_stacks():
+        return method(T("CardSelectCmd"), "PushSelector", 2).Invoke(
+            None, Array[Object]([selector, Boolean(False)]))
+    rmi = call_static(T("RunManager"), "get_Instance")
+    stack = prop(rmi, "CardSelectorStack")
+    if stack is None:
+        raise RuntimeError("RunManager.CardSelectorStack is unset: call "
+                           "push_selector after InitializeShared")
+    return call(stack, "PushSelector", player, selector)
+
+
+def merchant_synchronizer():
+    """`RunManager.Instance.MerchantSynchronizer` from v0.113.0 on, or None on
+    v0.111.0, whose merchant inventories live on the `MerchantRoom`.
+
+    v0.114.0 `RunManager::InitializeShared` sets it; `MerchantRoom/
+    <EnterInternal>d__7::MoveNext` RVA 0x35311c calls its `OnMerchantEntered
+    (null)` at IL_003f-004a, which builds each player's inventory with
+    `MerchantInventory.CreateForNormalMerchant` (`MerchantSynchronizer::
+    OnMerchantEntered` RVA 0x74a30 IL_0030-006b). v0.113.1 is the same shape
+    (`OnMerchantEntered` RVA 0x7458c, `<EnterInternal>d__7` RVA 0x34f2b8).
+    """
+    p = T("RunManager").GetProperty("MerchantSynchronizer", ALL)
+    if p is None:
+        return None
+    sync = p.GetValue(call_static(T("RunManager"), "get_Instance"))
+    if sync is None:
+        raise RuntimeError("RunManager.MerchantSynchronizer is unset: call "
+                           "merchant_inventory after InitializeShared")
+    return sync
+
+
+def merchant_inventory(room):
+    """The local player's `MerchantInventory` in the merchant room `room`.
+
+    v0.111.0: `MerchantRoom::GetLocalInventory` RVA 0x59134 indexes the
+    room's own `Inventories` by the local player's slot (IL_000c-002f).
+    v0.113.0 onward the room keeps none: v0.114.0 `MerchantSynchronizer::
+    GetLocalInventory` RVA 0x74b16 is `GetInventoryFor(LocalContext.GetMe
+    (_runState))` (IL_0001-000d), which `<EnterInternal>d__7` itself reads
+    at IL_0096-00a0 and `NMerchantRoom::_Ready` reads for the view (v0.113.1:
+    RVA 0x74672).
+    """
+    sync = merchant_synchronizer()
+    if sync is None:
+        return call(room, "GetLocalInventory")
+    return call(sync, "GetLocalInventory")
+
+
+def purchase_merchant_entry(inventory, entry):
+    """Buy `entry` from the local player's `inventory` the way the merchant
+    slot's click does; returns the game's `Task<bool>` (await it).
+
+    v0.111.0: `NMerchantSlot/<OnSelected>d__29::MoveNext` RVA 0x42af88 calls
+    `NMerchantSlot::OnTryPurchase(inventory)` (IL_0023-0036), which reaches
+    `MerchantEntry::OnTryPurchaseWrapper(inventory, ignoreCost: false, ...)`
+    (RVA 0x11c038).
+    v0.113.0 onward the slot goes through the synchronizer: v0.114.0
+    `NMerchantSlot/<OnSelected>d__35::MoveNext` RVA 0x491a3c IL_0023-0033
+    calls `RunManager.Instance.MerchantSynchronizer.PurchaseLocalEntry
+    (Entry)` (v0.113.1: RVA 0x48c3bc). v0.114.0 `MerchantSynchronizer/
+    <PurchaseLocalEntry>d__10::MoveNext` RVA 0x35a320 refuses an entry with
+    no id (IL_0073-0093), takes the player's inventory's purchase lock
+    (`TryBeginPurchase`, IL_0094-00c8; false if a purchase is in flight),
+    sends `MerchantEntryPurchasedMessage` (IL_00d8-0112), runs
+    `PurchaseEntry(GetMe, id)` (IL_0117-0137; `MerchantSynchronizer::
+    PurchaseEntry` RVA 0x74c1c IL_000c-0028 calls the player's inventory's
+    `TryPurchaseEntryWithIdUnsynchronized`, whose RVA 0x133f54 IL_008e-0091
+    calls `MerchantEntry::OnTryPurchaseUnsynchronized(inventory, ignoreCost:
+    false)`), and releases the lock
+    in a finally (`EndPurchase`, IL_019c-01a2). v0.113.1: RVA 0x3563bc.
+    """
+    sync = merchant_synchronizer()
+    if sync is None:
+        wrapper = method(entry.GetType(), "OnTryPurchaseWrapper")
+        args = [inventory, Boolean(False)] + [Boolean(True)] * (wrapper.GetParameters().Length - 2)
+        return wrapper.Invoke(entry, Array[Object](args))
+    # PurchaseLocalEntry buys from the synchronizer's inventory for the
+    # entry's player, not from `inventory`: refuse if they differ.
+    if not Object.ReferenceEquals(call(sync, "GetLocalInventory"), inventory):
+        raise RuntimeError("purchase_merchant_entry: the inventory is not the "
+                           "MerchantSynchronizer's local inventory")
+    return call(sync, "PurchaseLocalEntry", entry)
+
+
+def pick_treasure_relic(sync, index):
+    """Pick relic `index` of the chest through `TreasureRoomRelicSynchronizer`
+    `sync` (`PickRelicLocally`, as `NTreasureRoomRelicCollection::PickRelic`
+    calls it) and return the `RelicPickingResult`s its `RelicsAwarded` event
+    carries. The caller grants them, as the view does.
+
+    v0.111.0: `RelicsAwarded` is `Action<List<RelicPickingResult>>`;
+    `TreasureRoomRelicSynchronizer::AwardRelics` RVA 0x72c80 raises it with
+    the results alone (IL_0282-0292).
+    v0.113.0 onward it is `Action<List<RelicPickingResult>, bool>` and the
+    bool says picking is over: v0.114.0 `AwardRelics` RVA 0x784d4 passes
+    `_currentRound >= _rounds - 1` (IL_0311-0335), v0.113.1 `AwardRelics`
+    RVA 0x77e24 `_roundsLeft == 1` (IL_030a-0324), and `CompleteWithNoRelics`
+    passes true (v0.114.0 RVA 0x7887d IL_0012-0024; v0.113.1 RVA 0x781bd).
+    `BeginRelicPicking` sets one round (v0.114.0 RVA 0x77cd4 IL_0147-0150)
+    except in `GameMode` 4, Blitz, which gets two (IL_00d9-00e9; v0.113.1
+    RVA 0x77824 IL_00ce-0100). The view only reads the bool after granting:
+    v0.114.0 `NTreasureRoomRelicCollection/<AnimateRelicAwards>d__29::
+    MoveNext` RVA 0x48b398 runs `RelicCmd.Obtain(result.relic.ToMutable(),
+    result.player, -1)` for every result not `Skipped` (3) at IL_07b6-0807
+    whatever the bool, then on true completes the picking task (IL_08df-
+    08ed) and on false re-indexes the remaining holders for another round
+    (IL_08f7-09a9). v0.113.1: RVA 0x485d3c, the same offsets.
+
+    So the grant does not depend on the bool, but a false one leaves a
+    round the harness does not drive: refuse it by name. Refuse too if the
+    event never fired, which would drop the relic silently.
+    """
+    from System import Action, Int32, Nullable
+    from System.Collections.Generic import List
+    from MegaCrit.Sts2.Core.Entities.TreasureRelicPicking import RelicPickingResult
+    ev = sync.GetType().GetEvent("RelicsAwarded", ALL)
+    arity = ev.EventHandlerType.GetGenericArguments().Length
+    raised, finished = [], []
+    if arity == 1:
+        handler = Action[List[RelicPickingResult]](lambda rs: raised.append(list(rs)))
+    elif arity == 2:
+        def got(rs, done):
+            raised.append(list(rs))
+            finished.append(bool(done))
+        handler = Action[List[RelicPickingResult], Boolean](got)
+    else:
+        raise RuntimeError(f"pick_treasure_relic: RelicsAwarded is "
+                           f"{ev.EventHandlerType}, not read")
+    call(sync, "add_RelicsAwarded", handler)
+    try:
+        call(sync, "PickRelicLocally", Nullable[Int32](Int32(index)))
+    finally:
+        call(sync, "remove_RelicsAwarded", handler)
+    if not raised:
+        raise RuntimeError("pick_treasure_relic: PickRelicLocally did not raise "
+                           "RelicsAwarded")
+    if not all(finished):
+        raise RuntimeError("pick_treasure_relic: RelicsAwarded reported picking "
+                           "unfinished (a second relic round, Blitz); not driven")
+    return [r for rs in raised for r in rs]
 
 
 # ---------------------------------------------------------------- Godot shim
@@ -443,6 +754,232 @@ def install_log_tap():
     pre = _emit_console_print_prefix()
     hm = Activator.CreateInstance(HarmonyMethod, Array[Object]([pre]))
     _patch.Invoke(_h, Array[Object]([m, hm, None, None, None]))
+
+
+_TRANSPILE_KEEPALIVE = []
+
+
+def transpile(methods, rewrite):
+    """Harmony-transpile each method with `rewrite(instructions) -> instructions`."""
+    from System.Reflection import FieldAttributes, TypeAttributes
+    from System import Type, Func
+    from System.Collections.Generic import IEnumerable
+    global _shim_n
+    CI = harmony_asm.GetType("HarmonyLib.CodeInstruction")
+    seq = System.Type.GetType("System.Collections.Generic.IEnumerable`1").MakeGenericType(
+        Array[Type]([CI]))
+    fn_t = System.Type.GetType("System.Func`2").MakeGenericType(Array[Type]([seq, seq]))
+    _shim_n += 1
+    tb = _mod.DefineType(f"Transpiler{_shim_n}", TypeAttributes.Public)
+    fld = tb.DefineField("fn", fn_t, FieldAttributes.Public | FieldAttributes.Static)
+    mb = tb.DefineMethod("Transpiler", MethodAttributes.Public | MethodAttributes.Static,
+                         CallingConventions.Standard, seq, Array[Type]([seq]))
+    mb.DefineParameter(1, PARAM_NONE, "instructions")
+    il = mb.GetILGenerator()
+    il.Emit(OpCodes.Ldsfld, fld)
+    il.Emit(OpCodes.Ldarg_0)
+    il.EmitCall(OpCodes.Callvirt, fn_t.GetMethod("Invoke"), None)
+    il.Emit(OpCodes.Ret)
+    holder = tb.CreateType()
+    delegate = Func[IEnumerable[CI], IEnumerable[CI]](rewrite)
+    _TRANSPILE_KEEPALIVE.append(delegate)
+    holder.GetField("fn").SetValue(None, delegate)
+    hm = Activator.CreateInstance(HarmonyMethod, Array[Object]([holder.GetMethod("Transpiler")]))
+    for m in methods:
+        _patch.Invoke(_h, Array[Object]([m, None, None, hm, None]))
+
+
+# ------------------------------------------------------- cancelled actions
+# A played game cancels a GameAction now and then: a potion use whose target
+# is not valid for the potion, or a use on an empty slot. Headless, the first
+# cancel segfaulted the CLR (#4510). The three patches below are the ones
+# `run_env.boot()` always installed; `install_headless_cancel` puts them in
+# any harness process. The IL they replace is the same on v0.111.0, v0.113.1
+# and v0.114.0 (re-read from sim/dll-archive with dump_il.py): each RVA is
+# cited per build, and each patch refuses by name if its target moved.
+_CANCEL_KEEP = []
+_CANCEL_INSTALLED = False
+
+
+def _potion_cancel_as_in_test_mode():
+    """`UsePotionAction::CancelAction` (v0.111.0 RVA 0x10e0bc, v0.113.1
+    0x123538, v0.114.0 0x124094) and `DiscardPotionGameAction::CancelAction`
+    (0x10bb84, 0x121000, 0x121af0) look the potion up, skip the potion bar's
+    view call when TestMode is on (IL_001e-0051), and call
+    `PotionModel::AfterUsageCanceled` (IL_005a), which only clears `IsQueued`
+    (v0.114.0 RVA 0x89de3). Under test mode that is all they do, but
+    JIT-compiling them pulls in the view types they name and segfaulted
+    headless. Replace each with exactly that body."""
+    from System.Reflection import MethodAttributes as MA
+    from System import Type, Boolean
+    global _shim_n
+    player_t = T("Player")
+    get_potion = method(player_t, "GetPotionAtSlotIndex")
+    after = method(T("PotionModel"), "AfterUsageCanceled")
+    for owner, player_src, slot_src in (
+            ("UsePotionAction", "get_Player", "get_PotionIndex"),
+            ("DiscardPotionGameAction", "_player", "_potionSlotIndex")):
+        t = T(owner)
+        if player_src.startswith("get_"):
+            params = [t]
+            names = ["__instance"]
+        else:
+            fields = [t.GetField(n, ALL) for n in (player_src, slot_src)]
+            if None in fields:
+                raise RuntimeError(f"install_headless_cancel: {owner} has no "
+                                   f"{player_src}/{slot_src} on this build")
+            params = [f.FieldType for f in fields]
+            names = ["___" + player_src, "___" + slot_src]
+        _shim_n += 1
+        tb = _mod.DefineType(f"PotionCancel{_shim_n}")
+        mb = tb.DefineMethod("Prefix", MA.Public | MA.Static, CallingConventions.Standard,
+                             clr.GetClrType(Boolean), Array[Type](params))
+        for i, n in enumerate(names, 1):
+            mb.DefineParameter(i, PARAM_NONE, n)
+        il = mb.GetILGenerator()
+        done = il.DefineLabel()
+        if player_src.startswith("get_"):
+            il.Emit(OpCodes.Ldarg_0)
+            il.EmitCall(OpCodes.Call, method(t, player_src), None)
+            il.Emit(OpCodes.Ldarg_0)
+            il.EmitCall(OpCodes.Call, method(t, slot_src), None)
+        else:
+            il.Emit(OpCodes.Ldarg_0)
+            il.Emit(OpCodes.Ldarg_1)
+        il.EmitCall(OpCodes.Callvirt, get_potion, None)
+        il.Emit(OpCodes.Dup)
+        il.Emit(OpCodes.Brfalse_S, done)
+        il.EmitCall(OpCodes.Call, after, None)
+        il.Emit(OpCodes.Ldc_I4_0)
+        il.Emit(OpCodes.Ret)
+        il.MarkLabel(done)
+        il.Emit(OpCodes.Pop)
+        il.Emit(OpCodes.Ldc_I4_0)
+        il.Emit(OpCodes.Ret)
+        hm = Activator.CreateInstance(HarmonyMethod,
+                                      Array[Object]([tb.CreateType().GetMethod("Prefix")]))
+        _patch.Invoke(_h, Array[Object]([method(t, "CancelAction"), hm, None, None, None]))
+
+
+def _cancel_without_godot():
+    """`GameAction::Cancel` (v0.111.0 RVA 0x10c528, v0.113.1 0x1219a4,
+    v0.114.0 0x122494) sets `State` to Canceled (IL_000d-000e), raises
+    `BeforeCancelled` (IL_0014-0020), calls the virtual `CancelAction`
+    (IL_0026), and defers `_completionSource.TrySetCanceled()` to the next
+    frame through `Godot.Callable::CallDeferred` (IL_002c-0044). That is a
+    native Godot call: with no engine, it is the segfault (exit -11) of
+    #4510. Replace it with the same steps, deferring through the game
+    thread's `SynchronizationContext` (the `one_thread.PumpContext` that
+    `run_env.boot()` and the native probes install), which runs the posted
+    call on the next pump."""
+    from System.Reflection import MethodAttributes as MA, FieldAttributes, TypeAttributes
+    from System import Type, Boolean, Func
+    from System.Threading import SendOrPostCallback, SynchronizationContext
+    global _shim_n
+    ga_t = T("GameAction")
+    canceled = System.Enum.Parse(T("GameActionState"), "Canceled")
+    set_state = method(ga_t, "set_State")
+    cancel_action = method(ga_t, "CancelAction")
+    before = ga_t.GetField("BeforeCancelled", ALL)
+    tcs_f = ga_t.GetField("_completionSource", ALL)
+    if before is None or tcs_f is None:
+        raise RuntimeError("install_headless_cancel: GameAction has no BeforeCancelled/"
+                           "_completionSource on this build")
+
+    def cancel(action):
+        set_state.Invoke(action, Array[Object]([canceled]))
+        handler = before.GetValue(action)
+        if handler is not None:
+            handler.DynamicInvoke(Array[Object]([action]))
+        cancel_action.Invoke(action, None)        # virtual: the override runs
+        tcs = tcs_f.GetValue(action)
+        cb = SendOrPostCallback(lambda _state: tcs.TrySetCanceled())
+        _CANCEL_KEEP.append(cb)
+        ctx = SynchronizationContext.Current
+        if ctx is None:
+            raise RuntimeError("GameAction.Cancel headless needs the game thread's "
+                               "SynchronizationContext (one_thread.PumpContext)")
+        ctx.Post(cb, None)
+        return False
+
+    fn = Func[Object, Boolean](cancel)
+    _CANCEL_KEEP.append(fn)
+    fn_t = clr.GetClrType(Func[Object, Boolean])
+    _shim_n += 1
+    tb = _mod.DefineType(f"CancelShim{_shim_n}", TypeAttributes.Public)
+    fld = tb.DefineField("fn", fn_t, FieldAttributes.Public | FieldAttributes.Static)
+    mb = tb.DefineMethod("Prefix", MA.Public | MA.Static, CallingConventions.Standard,
+                         clr.GetClrType(Boolean), Array[Type]([ga_t]))
+    mb.DefineParameter(1, PARAM_NONE, "__instance")
+    il = mb.GetILGenerator()
+    il.Emit(OpCodes.Ldsfld, fld)
+    il.Emit(OpCodes.Ldarg_0)
+    il.EmitCall(OpCodes.Callvirt, fn_t.GetMethod("Invoke"), None)
+    il.Emit(OpCodes.Ret)
+    shim = tb.CreateType()
+    shim.GetField("fn").SetValue(None, fn)
+    hm = Activator.CreateInstance(HarmonyMethod, Array[Object]([shim.GetMethod("Prefix")]))
+    _patch.Invoke(_h, Array[Object]([method(ga_t, "Cancel"), hm, None, None, None]))
+
+
+def _log_a_cancelled_finish():
+    """`GameAction/<Execute>d__45::MoveNext` (v0.111.0 RVA 0x3d4c28, v0.113.1
+    0x42a670, v0.114.0 0x42e558), once an action's task completes: set
+    Finished (IL_0224-0226), raise `JustBeforeFinished` (the post-action
+    checksum) and `AfterFinished`, and if the action was not Executing
+    (a cancelled one is Canceled) build an InvalidOperationException, which
+    it throws under `NonInteractiveMode.IsActive` (IL_02bc-02c5) and only
+    logs otherwise (`Log::Error` IL_02c9). Thrown headless, it ends the
+    executor loop. Take the played path: the one `NonInteractiveMode.IsActive`
+    read in the method reads false. Refuses if there is not exactly one."""
+    from System.Collections.Generic import List
+    CI = harmony_asm.GetType("HarmonyLib.CodeInstruction")
+    seen = []
+
+    def rewrite(instructions):
+        out = List[CI]()
+        for x in instructions:
+            if str(x.opcode) == "call" and x.operand is not None \
+                    and str(x.operand.DeclaringType.Name) == "NonInteractiveMode" \
+                    and str(x.operand.Name) == "get_IsActive":
+                x.opcode = OpCodes.Ldc_I4_0
+                x.operand = None
+                seen.append(x)
+            out.Add(x)
+        return out
+
+    nested = T("GameAction").GetNestedType("<Execute>d__45", ALL)
+    if nested is None:
+        raise RuntimeError("install_headless_cancel: no GameAction/<Execute>d__45 on this build")
+    transpile([nested.GetMethod("MoveNext", ALL)], rewrite)
+    if len(seen) != 1:
+        raise RuntimeError(f"install_headless_cancel: <Execute>d__45 reads "
+                           f"NonInteractiveMode.IsActive {len(seen)} times, not once")
+
+
+def install_headless_cancel():
+    """Let a GameAction cancel headless as it does in a played game (#4510).
+
+    Without it the first cancel segfaults the process: `GameAction::Cancel`
+    defers through Godot (see `_cancel_without_godot`). The native probes
+    reach it whenever a `use` step's potion cancels: `UsePotionAction/
+    <ExecuteAction>d__25::MoveNext` (v0.114.0 RVA 0x42f2bc; v0.113.1
+    0x42b3d4, v0.111.0 0x3d58ec, same offsets) cancels on an empty slot
+    (IL_00a7-00ad) and when `PotionModel::IsValidTarget(target)` is false
+    (IL_01e9-01f1), as it is for any creature given to a potion that is not
+    single-target (v0.114.0 `PotionModel::IsValidTarget` RVA 0x89cd8 falls
+    to `ldc.i4.0` at IL_00b5; Shackling Potion's `TargetType` is 3,
+    AllEnemies, `ShacklingPotion::get_TargetType` RVA 0xb8b1d). Every patch
+    here only runs on a cancel, so a process that never cancels behaves as
+    before. Installs once; needs the game thread's SynchronizationContext
+    (`one_thread.PumpContext`) by the time anything cancels."""
+    global _CANCEL_INSTALLED
+    if _CANCEL_INSTALLED:
+        return
+    _potion_cancel_as_in_test_mode()
+    _cancel_without_godot()
+    _log_a_cancelled_finish()
+    _CANCEL_INSTALLED = True
 
 
 # ---------------------------------------------------------------- bootstrap

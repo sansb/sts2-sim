@@ -16,7 +16,7 @@ than bare names, so the final match is by identity, not by a name that
 several unrelated types can share.
 
 dnfile/dncil (needed to read the real DLL) are only installed under
-``/usr/local/bin/python3.12`` (see the tool's own guarded import and the
+``/usr/local/bin/python3.15`` (see the tool's own guarded import and the
 repo CLAUDE.md's IL-tools note) — not under the interpreter this fast-gate
 suite runs under. So this test exercises ``resolve_nested_targets()``
 directly against a synthetic NestedClass table shaped like the real bug

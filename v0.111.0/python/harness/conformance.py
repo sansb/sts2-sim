@@ -95,9 +95,7 @@ def boot_and_load_run(save_path):
     css = prop(rmi, "CombatStateSynchronizer")
     _method(css.GetType(), "set_IsDisabled").Invoke(css, Array[Object]([True]))
     if prop(rmi, "AscensionManager") is None:
-        am = [c for c in find("AscensionManager").GetConstructors(ALL) if not c.IsStatic
-              and str(c.GetParameters()[0].ParameterType.Name) == "Int32"][0].Invoke(
-            Array[Object]([Int32(int(prop(run, "AscensionLevel")))]))
+        am = host.ascension_manager(int(prop(run, "AscensionLevel")))
         _method(RM, "set_AscensionManager").Invoke(rmi, Array[Object]([am]))
     # the engine resolves "the local player" via this static (set at login
     # in-game); without it GetMe() is null and the end-turn pipeline dies
@@ -159,10 +157,7 @@ class Fight:
         enc = get_by_id.Invoke(None, Array[Object]([mid]))
         self.enc = call(enc, "MutableClone")
         self.player = list(prop(run, "Players"))[0]
-        cs_ctor = [c for c in find("CombatState").GetConstructors(ALL) if not c.IsStatic][0]
-        self.cs = cs_ctor.Invoke(Array[Object](
-            [self.enc, run, prop(run, "Modifiers"), prop(run, "BadgeModels"),
-             prop(run, "MultiplayerScalingModel")]))
+        self.cs = host.combat_state(self.enc, run)
         # creation order matters: .mcr target ids are creation-order CombatIds
         # — player creature is id 0, monsters 1..N
         call(self.cs, "AddPlayer", self.player)

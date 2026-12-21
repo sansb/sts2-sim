@@ -49,7 +49,10 @@
 
 use std::cell::RefCell;
 
+use crate::catalog::Catalog;
 use crate::hot::HotState;
+
+use super::EngineRefusal;
 
 /// Which native checkpoint boundary a recorded state sits on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +78,12 @@ impl NativeCheckpointKind {
     }
 }
 
-type Recorded = Vec<(NativeCheckpointKind, HotState)>;
+/// One recorded boundary: the state there, or why the engine cannot write
+/// it (#4520). A refusal is kept in its place, so a reader fails that
+/// checkpoint by name rather than reading a list one short.
+pub type RecordedCheckpoint = (NativeCheckpointKind, Result<HotState, EngineRefusal>);
+
+type Recorded = Vec<RecordedCheckpoint>;
 
 thread_local! {
     static RECORDER: RefCell<Option<Recorded>> = const { RefCell::new(None) };
@@ -109,12 +117,31 @@ pub(crate) fn unrecorded<T>(rehearsal: impl FnOnce() -> T) -> T {
 }
 
 /// Record `state` at `kind`'s boundary when a caller is recording.
+///
+/// A player who died earlier in this action is recorded stripped (#4513).
+/// Native strips the corpse in the `Kill` (`<KillWithoutCheckingWinCondition>d__15` `0x3ebe90` IL_04f1), so a checkpoint
+/// written after the death sees a stripped corpse. The engine strips the rest
+/// of the corpse only at the action's end
+/// ([`super::damage::strip_dead_player_powers_at_action_end`]), so the
+/// recorded copy is stripped here. The live state is not touched, so the
+/// walks still running when the player died see what they saw before.
 #[cold]
 #[inline(never)]
-pub(crate) fn observe(kind: NativeCheckpointKind, state: &HotState) {
+pub(crate) fn observe(kind: NativeCheckpointKind, state: &HotState, catalog: &Catalog) {
     RECORDER.with(|recorder| {
         if let Some(recorded) = recorder.borrow_mut().as_mut() {
-            recorded.push((kind, state.clone()));
+            let mut checkpoint = state.clone();
+            // A strip that refuses may have written part of the copy, so the
+            // copy is dropped and the refusal recorded in its place (#4520).
+            // The action-end strip runs on later piles and may succeed, so
+            // the boundary must still fail by name, never vanish.
+            let checkpoint = super::damage::strip_dead_player_powers_at_action_end(
+                &mut checkpoint,
+                catalog,
+                &mut Vec::new(),
+            )
+            .map(|()| checkpoint);
+            recorded.push((kind, checkpoint));
         }
     });
 }
@@ -126,15 +153,24 @@ mod tests {
     #[test]
     fn observe_outside_record_is_a_no_op_and_record_restores_the_outer_recorder() {
         let state = HotState::at_defaults();
-        observe(NativeCheckpointKind::VoidFormEndTurnRequest, &state);
+        let catalog = crate::catalog::CatalogBuilder::new().build();
+        observe(
+            NativeCheckpointKind::VoidFormEndTurnRequest,
+            &state,
+            &catalog,
+        );
         let ((), outer) = record(|| {
-            observe(NativeCheckpointKind::AutoPostHookFinished, &state);
+            observe(NativeCheckpointKind::AutoPostHookFinished, &state, &catalog);
             let ((), inner) = record(|| {
-                observe(NativeCheckpointKind::VoidFormEndTurnRequest, &state);
+                observe(
+                    NativeCheckpointKind::VoidFormEndTurnRequest,
+                    &state,
+                    &catalog,
+                );
             });
             assert_eq!(inner.len(), 1);
             assert_eq!(inner[0].0, NativeCheckpointKind::VoidFormEndTurnRequest);
-            observe(NativeCheckpointKind::AutoPostHookFinished, &state);
+            observe(NativeCheckpointKind::AutoPostHookFinished, &state, &catalog);
         });
         let kinds: Vec<_> = outer.iter().map(|(kind, _)| *kind).collect();
         assert_eq!(
@@ -148,18 +184,67 @@ mod tests {
         assert!(after.is_empty());
     }
 
+    /// #4520: a corpse whose strip refuses records the refusal in the
+    /// boundary's place, never a half-stripped copy and never a list one
+    /// short. Sword Sage's `AfterRemoved` walks the hand with a catalog that
+    /// does not know its card, so the strip refuses.
+    #[test]
+    fn a_corpse_whose_strip_refuses_records_the_refusal() {
+        use crate::catalog::{CardIdentity, CatalogBuilder};
+        use crate::hot::{CARD_FLAG_DEFAULT_PHYSICAL_STATE, HotCard, PileId};
+        use crate::ids::{CardId, PowerId};
+        use crate::powers::SlotWire;
+        let mut builder = CatalogBuilder::new();
+        let strike = builder
+            .intern(CardIdentity {
+                id: CardId::StrikeIronclad,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .unwrap();
+        let known = builder.build();
+        let mut state = HotState::at_defaults();
+        state.piles.get_mut(PileId::Hand).make_mut().push(HotCard {
+            uid: 0,
+            atom: strike,
+            flags: CARD_FLAG_DEFAULT_PHYSICAL_STATE,
+        });
+        state.next_card_uid = 1;
+        state.powers.set(PowerId::SwordSage, SlotWire::Int, 2);
+        state.hp = 0;
+        state.history.over = true;
+        state.fanouts.set_player_hooks_deactivated(true);
+        let unknown = CatalogBuilder::new().build();
+        let ((), recorded) = record(|| {
+            observe(NativeCheckpointKind::AutoPostHookFinished, &state, &unknown);
+        });
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].0, NativeCheckpointKind::AutoPostHookFinished);
+        assert!(recorded[0].1.is_err(), "{:?}", recorded[0].1.as_ref().err());
+        let ((), recorded) = record(|| {
+            observe(NativeCheckpointKind::AutoPostHookFinished, &state, &known);
+        });
+        assert_eq!(recorded.len(), 1);
+        assert!(recorded[0].1.as_ref().unwrap().powers.is_empty());
+    }
+
     #[test]
     fn an_unrecorded_rehearsal_reports_nothing_and_keeps_the_callers_recorder() {
         let state = HotState::at_defaults();
+        let catalog = crate::catalog::CatalogBuilder::new().build();
         let ((), recorded) = record(|| {
-            observe(NativeCheckpointKind::VoidFormEndTurnRequest, &state);
+            observe(
+                NativeCheckpointKind::VoidFormEndTurnRequest,
+                &state,
+                &catalog,
+            );
             let inner = unrecorded(|| {
-                observe(NativeCheckpointKind::AutoPostHookFinished, &state);
+                observe(NativeCheckpointKind::AutoPostHookFinished, &state, &catalog);
                 // A recorder opened inside the rehearsal is its own.
-                record(|| observe(NativeCheckpointKind::AutoPostHookFinished, &state)).1
+                record(|| observe(NativeCheckpointKind::AutoPostHookFinished, &state, &catalog)).1
             });
             assert_eq!(inner.len(), 1);
-            observe(NativeCheckpointKind::AutoPostHookFinished, &state);
+            observe(NativeCheckpointKind::AutoPostHookFinished, &state, &catalog);
         });
         let kinds: Vec<_> = recorded.iter().map(|(kind, _)| *kind).collect();
         assert_eq!(

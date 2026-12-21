@@ -2444,6 +2444,59 @@ mod tests {
         assert!(events.is_empty());
     }
 
+    /// #4513: the owner's death runs `SwordSagePower::AfterRemoved`
+    /// (`0xa90f4` IL_0050-IL_005c), which takes the power's amount back off
+    /// every Blade, with no ending gate. Sword Sage is Type 1 (`0xa8ffb`), so
+    /// Illusion's veto keeps it and its Blades.
+    #[test]
+    fn the_owners_death_takes_sword_sage_off_every_blade() {
+        for veto in [false, true] {
+            let (mut state, catalog, _) = sword_sage_fixture();
+            if veto {
+                let mut parafright =
+                    crate::hot::HotMonster::new(crate::ids::MonsterKind::Parafright, 21);
+                parafright.uid = 1;
+                parafright.slot = 1;
+                state.monsters_mut().push(parafright);
+            }
+            let blade_atom = catalog
+                .atom(&CardIdentity {
+                    id: CardId::SovereignBlade,
+                    upgrade: 0,
+                    enchantment: None,
+                })
+                .unwrap();
+            let blade = HotCard {
+                uid: 51,
+                atom: blade_atom,
+                flags: CARD_FLAG_SOVEREIGN_BLADE_STATE | CARD_FLAG_DEFAULT_PHYSICAL_STATE,
+            };
+            state.piles.get_mut(PileId::Hand).make_mut().push(blade);
+            let mut instance = CardInstanceState::default();
+            instance.set_base_replay_count(Some(3)).unwrap();
+            state.card_states.set(blade.uid, instance);
+            state.powers.set(PowerId::SwordSage, SlotWire::Int, 2);
+
+            let mut events = Vec::new();
+            crate::engine::damage::doom_kill_player(&mut state, Some(&catalog), &mut events)
+                .unwrap();
+            assert!(state.history.over);
+            crate::engine::damage::strip_dead_player_powers_at_action_end(
+                &mut state,
+                &catalog,
+                &mut events,
+            )
+            .unwrap();
+            assert_eq!(
+                (
+                    state.powers.value(PowerId::SwordSage),
+                    state.card_states.get(blade.uid).base_replay_count()
+                ),
+                if veto { (2, Some(3)) } else { (0, Some(1)) }
+            );
+        }
+    }
+
     #[test]
     fn sword_sage_removal_preserves_peer_order_and_explicit_zero() {
         let (mut state, catalog, _) = sword_sage_fixture();

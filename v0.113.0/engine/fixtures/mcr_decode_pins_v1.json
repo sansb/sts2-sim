@@ -1,8 +1,0 @@
-{
- "schema": "mcr-decode-pins-v1",
- "note": "sha256 of each fixture's decoded document as sts-sim mcr-decode prints it (sorted keys, no spaces). Written by tools/mcr_parity.py --write-pins after the Rust and Python decoders agreed.",
- "game_version": "v0.113.0",
- "fixtures": {
-  "FVU6WX3WT7KS_a2_fool_first.mcr": "78c3276b2593ad8ee5674c7bf772894ac14dbecc4a0218b2dfaaa64d7bc343ac"
- }
-}

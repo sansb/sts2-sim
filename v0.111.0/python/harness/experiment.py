@@ -188,7 +188,7 @@ def _make_player(character):
     us = None
     for c in US.GetConstructors(ALL):
         ps = c.GetParameters()
-        if ps.Length == 3:
+        if ps.Length in (3, 4):  # v0.115.0 adds int wongoPoints (0xda10)
             args = []
             for p in ps:
                 t = p.ParameterType
@@ -274,17 +274,11 @@ class _Fight:
 
     def __init__(self, player, character, ascension, acts, encounter, seed):
         Player_t = find("Player")
-        RunState_t = find("RunState")
-        cft = [m for m in RunState_t.GetMethods(ALL) if str(m.Name) == "CreateForTest"][0]
         act_models = generic_list(find("ActModel"),
                                   [call_static(asm.GetType("MegaCrit.Sts2.Core.Models.ModelDb"),
                                                "Get", find(a)) for a in acts])
-        self.run = cft.Invoke(None, Array[Object]([
-            generic_list(Player_t, [player]),
-            act_models,
-            generic_list(find("ModifierModel")),
-            Enum.Parse(find("GameMode"), "Standard"),
-            Int32(int(ascension)), seed]))
+        self.run = host.create_for_test(generic_list(Player_t, [player]), act_models,
+                                        generic_list(find("ModifierModel")), ascension, seed)
         self.player = player
 
         # RunManager owns the ActionExecutor / ActionQueueSynchronizer. Wire it
@@ -312,18 +306,13 @@ class _Fight:
         _method(css.GetType(), "set_IsDisabled").Invoke(css, Array[Object]([True]))
         # A8+ monster HP ranges read RunManager.Instance.AscensionManager.
         if prop(rmi, "AscensionManager") is None:
-            am = [c for c in find("AscensionManager").GetConstructors(ALL)
-                  if not c.IsStatic and str(c.GetParameters()[0].ParameterType.Name) == "Int32"][0]
-            am = am.Invoke(Array[Object]([Int32(int(ascension))]))
+            am = host.ascension_manager(ascension)
             _method(RM, "set_AscensionManager").Invoke(rmi, Array[Object]([am]))
 
         # Encounter + CombatState.
         enc_model = _model_by_id(encounter, "EncounterModel")
         self.enc = call(enc_model, "MutableClone")
-        cs_ctor = [c for c in find("CombatState").GetConstructors(ALL) if not c.IsStatic][0]
-        self.cs = cs_ctor.Invoke(Array[Object]([
-            self.enc, self.run, prop(self.run, "Modifiers"), prop(self.run, "BadgeModels"),
-            prop(self.run, "MultiplayerScalingModel")]))
+        self.cs = host.combat_state(self.enc, self.run)
         # Creation order pins CombatIds: player FIRST (id 0), monsters 1..N.
         call(self.cs, "AddPlayer", self.player)
         enemy_side = Enum.Parse(find("CombatSide"), "Enemy")

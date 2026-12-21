@@ -114,7 +114,7 @@ sources.
 Standard library only on the ``python`` and ``manifest`` paths, and
 ``--source auto`` needs nothing more than that to resolve to either. Reading
 the assembly additionally needs ``dnfile``/``dncil`` and a readable
-``sts2.dll``; on this Mac that means ``python3.12``, since the rotating
+``sts2.dll``; on this Mac that means ``python3.15``, since the rotating
 ``python3`` is 3.14 without dnfile — under plain ``python3`` the default
 therefore resolves to ``manifest`` and says so.
 """
@@ -4628,7 +4628,7 @@ def main(argv=None) -> int:
               file=sys.stderr)
         print("      the generated tables describe the frozen v0.111.0 "
               "registry, not an assembly. Re-run with a readable archive "
-              "under python3.12, or commit a content manifest, for "
+              "under python3.15, or commit a content manifest, for "
               "DLL-sourced output (#1282 D3, #2515).",
               file=sys.stderr)
 

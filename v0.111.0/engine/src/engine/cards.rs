@@ -1286,6 +1286,45 @@ pub(crate) fn remove_dampen_after_death(
     {
         return Err(EngineRefusal::MalformedArgs("Dampen death state"));
     }
+    restore_dampen_rows(state, &active)
+}
+
+/// `DampenPower::AfterRemoved` when the dampened player dies (#4513).
+///
+/// v0.111.0 `sts2.dll` (`9cb4f1ad…fbf12b4`). The player's
+/// `Creature::RemoveAllPowersAfterDeath` (`0x11dbac`) removes its
+/// `DampenPower`. The type does not override
+/// `ShouldPowerBeRemovedAfterOwnerDeath`, and it is Type 2
+/// (`DampenPower::get_Type` `0xa118b`), so Illusion's veto does not keep it.
+/// The `Kill` then awaits its `AfterRemoved`
+/// (`<KillWithoutCheckingWinCondition>d__15` `0x3ebe90` IL_0521).
+/// `DampenPower::AfterRemoved` (`0xa1290`) walks its
+/// `downgradedCardsToOldUpgradeLevels` (IL_000d-IL_0017) and calls
+/// `CardCmd.Upgrade` (`0x12f64f`) on each row (IL_003f). The list overload
+/// it forwards to (`0x12f660`) returns while
+/// `CombatManager.Instance.IsEnding` (IL_000c-IL_0018), as on the caster's
+/// death above. This build's `Kill` strips with no `IsAttacking` deferral, so
+/// the strip always runs before `LoseCombat` (`CreatureCmd/<Kill>d__14`
+/// `0x3ebb88` IL_0195): the cards come back unless the last enemy died in
+/// the same command, which [`super::damage::damage_combat_is_ending`] reads.
+///
+/// The caster may be alive or dead here, so the Knights roster is not tested.
+pub(crate) fn remove_dampen_after_owner_death(state: &mut HotState) -> Result<(), EngineRefusal> {
+    let Some(active) = state.card_states.dampen().cloned() else {
+        return Ok(());
+    };
+    if !dampen_card_collection_shape_is_exact(state) {
+        return Err(EngineRefusal::MalformedArgs("Dampen owner death state"));
+    }
+    restore_dampen_rows(state, &active)
+}
+
+/// Every tracked Dampen row back at its old atom, unless the combat is
+/// ending, then the power gone. Every row is checked before the first write.
+fn restore_dampen_rows(
+    state: &mut HotState,
+    active: &crate::hot::DampenState,
+) -> Result<(), EngineRefusal> {
     let mut replacements = Vec::with_capacity(active.cards.len());
     for row in &active.cards {
         let mut found = DAMPEN_PILES
@@ -6194,6 +6233,33 @@ mod tests {
         (state, catalog, source, replacement)
     }
 
+    /// #4517: Withering Presence is the Aeonglass's power, so a player killed
+    /// beside it leaves the boss's countdown where it was. The stripped
+    /// corpse still projects with that countdown, and a countdown of 0 stays
+    /// inexact on a corpse as on a living player.
+    #[test]
+    fn a_dead_players_corpse_keeps_the_aeonglass_countdown() {
+        let (mut state, catalog, _source, _replacement) = aeonglass_wither_fixture();
+        assert!(state.fanouts.set_withering_cards_left(3));
+        assert!(aeonglass_state_is_exact(&state, &catalog));
+        let mut events = Vec::new();
+        super::super::damage::doom_kill_player(&mut state, Some(&catalog), &mut events).unwrap();
+        super::super::damage::strip_dead_player_powers_at_action_end(
+            &mut state,
+            &catalog,
+            &mut events,
+        )
+        .unwrap();
+        assert!(state.history.over && state.hp <= 0);
+        assert!(state.fanouts.player_hooks_deactivated());
+        assert_eq!(state.fanouts.withering_cards_left(), 3);
+        assert!(aeonglass_state_is_exact(&state, &catalog));
+
+        let mut zero = state.clone();
+        assert!(zero.fanouts.set_withering_cards_left(0));
+        assert!(!aeonglass_state_is_exact(&zero, &catalog));
+    }
+
     /// #2957, every arm of `aeonglass_pile_mode_is_exact` plus the Wither-card
     /// arm of `aeonglass_cards_are_exact`, and the Withering Presence writer
     /// that promotes the flag.
@@ -6694,6 +6760,87 @@ mod tests {
         assert!(restored.iter().all(|card| card.atom == l1));
         assert_eq!(state.piles.get(PileId::Play).as_slice()[0].uid, 4);
         assert_eq!(state.card_states.get(3), preserved);
+    }
+
+    /// #4513: the dampened player's own death runs Dampen's and Hex's
+    /// `AfterRemoved`. With a Knight alive the rows come back and every Hexed
+    /// card is cleared. With every Knight dead the combat is ending, so
+    /// `CardCmd.Upgrade` is a no-op and the cards stay dampened, but Hex's
+    /// clear has no ending gate and the power still goes.
+    #[test]
+    fn the_dampened_players_death_restores_the_rows_and_clears_hex() {
+        for ending in [false, true] {
+            let (mut state, catalog, l0, l1) = dampen_fixture();
+            apply_dampen_power(&mut state, &catalog, 2).unwrap();
+            if ending {
+                for monster in state.monsters_mut().iter_mut() {
+                    monster.hp = 0;
+                }
+            }
+            let mut events = Vec::new();
+            super::super::damage::doom_kill_player(&mut state, Some(&catalog), &mut events)
+                .unwrap();
+            assert!(state.history.over);
+            // Dampen goes in the `Kill`, where its restore reads the ending.
+            assert!(state.card_states.dampen().is_none());
+            super::super::damage::strip_dead_player_powers_at_action_end(
+                &mut state,
+                &catalog,
+                &mut events,
+            )
+            .unwrap();
+            assert_eq!(state.powers.value(PowerId::HexPower), 0);
+            assert!(events.contains(&crate::engine::Event::PowerChanged {
+                subject: crate::engine::Subject::Player,
+                power: PowerId::HexPower,
+                amount: 0,
+            }));
+            let cards = DAMPEN_PILES
+                .into_iter()
+                .flat_map(|pile| state.piles.get(pile).as_slice())
+                .collect::<Vec<_>>();
+            assert_eq!(cards.len(), 5);
+            let atom = if ending { l0 } else { l1 };
+            assert!(
+                cards
+                    .iter()
+                    .all(|card| card.atom == atom && card.flags & CARD_FLAG_HEXED == 0),
+                "ending {ending}: {cards:?}"
+            );
+        }
+    }
+
+    /// #4513: a dampened player killed by Thorns inside their own attack.
+    /// v0.111.0's `Kill` has no `IsAttacking` deferral (v0.114.0 strips at the
+    /// command's end, after `LoseCombat`), so the strip runs in the `Kill`
+    /// before `LoseCombat`. A Knight is alive, so the rows come back.
+    #[test]
+    fn a_dampened_player_killed_in_their_own_attack_restores_the_rows() {
+        let (mut state, catalog, l0, l1) = dampen_fixture();
+        apply_dampen_power(&mut state, &catalog, 2).unwrap();
+        state.hp = 1;
+        state.monsters_mut()[0]
+            .powers
+            .set(PowerId::Thorns, SlotWire::Int, 99);
+        let spec = *catalog.spec(l0).unwrap();
+        let uid = state.piles.get(PileId::Hand).as_slice()[0].uid;
+        super::super::damage::player_attack_from_card(
+            &mut state,
+            (&catalog, &spec, uid),
+            &[0],
+            6,
+            1,
+            &mut Vec::new(),
+        )
+        .unwrap();
+        assert!(state.history.over && state.hp == 0);
+        assert!(state.card_states.dampen().is_none());
+        assert!(
+            DAMPEN_PILES
+                .into_iter()
+                .flat_map(|pile| state.piles.get(pile).as_slice())
+                .all(|card| card.atom == l1)
+        );
     }
 
     #[test]

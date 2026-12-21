@@ -811,6 +811,8 @@ fn monologue_production_writer_call_site_census_is_exact() {
         "state.powers.set(power,",
         &[
             "src/engine/damage.rs:state.powers.set(power, SlotWire::Int, 0);",
+            // #4513: the dead player's power set at the action's end.
+            "src/engine/damage.rs:state.powers.set(power, SlotWire::Int, 0);",
             // #3159: the shared BlockNextTurn / SelfFormingClayPower apply.
             "src/engine/damage.rs:state.powers.set(power, SlotWire::Int, stacked);",
             "src/engine/damage.rs:state.powers.set(power, SlotWire::Int, updated);",
@@ -847,13 +849,19 @@ fn monologue_production_writer_call_site_census_is_exact() {
         "register_monologue_hooks",
         &[
             "src/boundary.rs:if monologue_amount > 0 && !state.fanouts.register_monologue_hooks() {",
+            // #4513: the dead player's Monologue goes at the action's end.
+            "src/engine/damage.rs:state.fanouts.unregister_monologue_hooks();",
             "src/hot.rs:pub(crate) fn register_monologue_hooks(&mut self) -> bool {",
             "src/hot.rs:pub(crate) fn unregister_monologue_hooks(&mut self) {",
         ],
     );
     assert_production_call_sites(
         "unregister_monologue_hooks",
-        &["src/hot.rs:pub(crate) fn unregister_monologue_hooks(&mut self) {"],
+        &[
+            // #4513: the dead player's Monologue goes at the action's end.
+            "src/engine/damage.rs:state.fanouts.unregister_monologue_hooks();",
+            "src/hot.rs:pub(crate) fn unregister_monologue_hooks(&mut self) {",
+        ],
     );
 
     // Boundary hydration, the exact AfterCardPlayed callback, and side-end
@@ -863,6 +871,8 @@ fn monologue_production_writer_call_site_census_is_exact() {
         "set_monologue_strength_applied",
         &[
             "src/boundary.rs:if !state.fanouts.set_monologue_strength_applied(applied) {",
+            // #4513: the dead player's Monologue total goes with its records.
+            "src/engine/damage.rs:let written = state.fanouts.set_monologue_strength_applied(0);",
             "src/hot.rs:pub(crate) fn set_monologue_strength_applied(&mut self, value: i32) -> bool {",
         ],
     );
@@ -932,6 +942,8 @@ fn constrict_player_carrier_and_catalog_census_is_exact() {
         &[
             "src/boundary.rs:let written = state.fanouts.set_constrict_amount(amount);",
             "src/engine/damage.rs:let written = state.fanouts.set_constrict_amount(0);",
+            // #4513: the dead player's Constrict at the action's end.
+            "src/engine/damage.rs:let written = state.fanouts.set_constrict_amount(0);",
             "src/hot.rs:pub(crate) fn set_constrict_amount(&mut self, amount: i32) -> bool {",
             "src/moves/spawned.rs:let written = ctx.state.fanouts.set_constrict_amount(updated);",
         ],
@@ -944,6 +956,8 @@ fn constrict_player_carrier_and_catalog_census_is_exact() {
             "src/boundary.rs:.filter(|_| state.fanouts.constrict_amount() != 0)",
             "src/boundary.rs:Value::from(state.fanouts.constrict_amount()),",
             "src/engine/damage.rs:if dying_kind == MonsterKind::SlitheringStrangler && state.fanouts.constrict_amount() != 0 {",
+            // #4513: the dead player's Constrict at the action's end.
+            "src/engine/damage.rs:if state.fanouts.constrict_amount() != 0 {",
             "src/engine/turn.rs:Token::Constrict => [state.fanouts.constrict_amount(), 0, 0, 0],",
             "src/engine/turn.rs:if kind == MonsterKind::SlitheringStrangler && state.fanouts.constrict_amount() != 0 {",
             "src/engine/turn.rs:let amount = state.fanouts.constrict_amount();",
@@ -1088,6 +1102,8 @@ fn void_form_private_writer_and_reader_call_site_census_is_exact() {
         "set_void_form_hooks_registered",
         &[
             "src/boundary.rs:state.fanouts.set_void_form_hooks_registered(true);",
+            // #4513: the dead player's Void Form goes at the action's end.
+            "src/engine/damage.rs:state.fanouts.set_void_form_hooks_registered(false);",
             "src/hot.rs:pub(crate) fn set_void_form_hooks_registered(&mut self, registered: bool) {",
             "src/steps/regent_uncommon.rs:state.fanouts.set_void_form_hooks_registered(true);",
         ],
@@ -1140,7 +1156,10 @@ fn void_form_private_writer_and_reader_call_site_census_is_exact() {
             "src/engine/play.rs:if state.fanouts.void_form_hooks_are_registered() {",
             "src/engine/play.rs:if state.fanouts.void_form_hooks_are_registered() {",
             "src/engine/play.rs:if state.fanouts.void_form_hooks_are_registered() {",
-            "src/engine/play.rs:|| count(CardToken::VoidForm) != usize::from(state.fanouts.void_form_hooks_are_registered())",
+            // #4513: the card-played ledger's count, shared with the corpse
+            // strip, and the strip's own read.
+            "src/engine/play.rs:CardToken::VoidForm => usize::from(state.fanouts.void_form_hooks_are_registered()),",
+            "src/engine/damage.rs:if state.fanouts.void_form_hooks_are_registered() {",
             "src/engine/turn.rs:if state.fanouts.void_form_hooks_are_registered() {",
             "src/steps/regent_uncommon.rs:let hooks = state.fanouts.void_form_hooks_are_registered();",
             "src/steps/regent_uncommon.rs:|| state.fanouts.void_form_hooks_are_registered()",
@@ -1157,7 +1176,7 @@ fn void_form_private_writer_and_reader_call_site_census_is_exact() {
             // #3387: the top-level publish of a queued hook action refuses
             // beside a pending Void Form request; it consumes nothing.
             "src/engine/hook_action.rs:if state.fanouts.void_form_end_turn_requested() {",
-            "src/engine/mod.rs:if next.fanouts.void_form_end_turn_requested()",
+            // #4513: both action paths share one tail, `finish_action`.
             "src/engine/mod.rs:if next.fanouts.void_form_end_turn_requested()",
             "src/engine/mod.rs:if state.fanouts.void_form_end_turn_requested() && state.pending.is_none() {",
             "src/engine/mod.rs:if state.fanouts.void_form_end_turn_requested() && state.pending.is_none() {",
@@ -1371,8 +1390,9 @@ fn void_form_private_writer_and_reader_call_site_census_is_exact() {
         "service_void_form_end_turn(",
         &[
             "src/engine/mod.rs:fn service_void_form_end_turn(",
-            "src/engine/mod.rs:service_void_form_end_turn(&mut next, catalog, events, false)?;",
-            "src/engine/mod.rs:service_void_form_end_turn(&mut next, catalog, events, true)?;",
+            // #4513: the legacy (`false`) and replay (`true`) tails are one
+            // `finish_action`, which forwards its `replay` flag.
+            "src/engine/mod.rs:service_void_form_end_turn(next, catalog, events, replay)?;",
         ],
     );
     assert_production_call_sites(

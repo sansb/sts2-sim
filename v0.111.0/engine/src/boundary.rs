@@ -2039,6 +2039,50 @@ pub fn template_relic_inventory(catalog: &Catalog) -> Vec<Value> {
         .collect()
 }
 
+/// The `confused` mirror as the player carries it (#4514): ownership, except
+/// on a dead player whose powers are gone.
+///
+/// `ConfusedPower` is the one native power the engine projects from the relic
+/// inventory rather than carrying ([`hand_relic_scalar_value`]). Read from
+/// the v0.111.0 `sts2.dll` (`9cb4f1ad`) with
+/// `sim/v0.111.0/python/tools/dump_il.py`:
+///
+/// * Snecko Eye and Fake Snecko Eye put it on the player: `BeforeCombatStart`
+///   (`SneckoEye/<BeforeCombatStart>d__8` `0x331628`,
+///   `FakeSneckoEye/<BeforeCombatStart>d__8` `0x3248b8`, IL_001e) calls
+///   `ApplyPower` (`SneckoEye/<ApplyPower>d__10` `0x33153c`,
+///   `FakeSneckoEye/<ApplyPower>d__9` `0x3247cc`), whose
+///   `PowerCmd.Apply<ConfusedPower>` (IL_003f) targets `RelicModel::get_Owner`
+///   then `Player::get_Creature` (IL_0023-IL_0028), with the same creature as
+///   applier (IL_0033-IL_0038).
+/// * `ConfusedPower::get_Type` (`0xa07cf`) is `ldc.i4.2`, Type 2. The type
+///   extends `PowerModel` and implements no interface, so it is no
+///   `ITemporaryPower`. It does not override
+///   `ShouldPowerBeRemovedAfterOwnerDeath`, so it takes `PowerModel`'s
+///   (`0x840dd`).
+/// * So `Creature::RemoveAllPowersAfterDeath` (`0x11dbac`) removes it.
+///   Illusion's veto (`IllusionPower::ShouldPowerBeRemovedOnDeath`
+///   `0xa3a80`) keeps a power only when it is not Type 2 (IL_0001-IL_0008)
+///   or is an `ITemporaryPower` (IL_000a-IL_0016), so Confused goes with or
+///   without it.
+///
+/// `corpse` is [`crate::engine::damage::player_is_corpse`], the predicate the
+/// action-end strip runs under: combat over, HP at or below 0, and the
+/// player's hooks deactivated by the `Kill`. A revived player (Lizard Tail,
+/// Fairy in a Bottle) never reaches the `Kill`, so it keeps Confused. Every
+/// other mirror is the relic's ownership whether or not the player is dead.
+fn player_relic_scalar_value(catalog: &Catalog, name: &str, corpse: bool) -> Option<Value> {
+    let value = hand_relic_scalar_value(catalog, name)?;
+    Some(if corpse && name == CONFUSED_FIELD {
+        Value::Bool(false)
+    } else {
+        value
+    })
+}
+
+/// The relic mirror of the player's `ConfusedPower`.
+const CONFUSED_FIELD: &str = "confused";
+
 fn hand_relic_scalar_value(catalog: &Catalog, name: &str) -> Option<Value> {
     let owns = |relic| catalog.hooks().owns(relic);
     let value = match name {
@@ -15804,6 +15848,7 @@ impl HotBoundary {
         let mut after_side_turn_end_power_order_wire: Option<Value> = None;
         let mut next_after_side_turn_end_power_uid_wire: Option<u32> = None;
         let mut template_relics_wire: Option<Value> = None;
+        let mut confused_wire: Option<Value> = None;
         let mut history_course_current_wire: Option<Value> = None;
         let mut history_course_previous_wire: Option<Value> = None;
         let mut nightmare_instances_wire: Option<Value> = None;
@@ -15862,6 +15907,11 @@ impl HotBoundary {
             ));
         }
         for (name, value) in &document.player {
+            // Checked once the player's HP, `over` and hooks are read, below.
+            if name == CONFUSED_FIELD {
+                confused_wire = Some(value.clone());
+                continue;
+            }
             if let Some(expected) = hand_relic_scalar_value(catalog, name) {
                 if canonical_default(value) {
                     return Err(BoundaryRefusal::NonCanonicalDefault {
@@ -16074,14 +16124,38 @@ impl HotBoundary {
                 });
             }
         }
+        // A dead player carries no `confused` (#4514). The corpse is read from
+        // the state the loop above wrote, so the check is the projection's.
+        let corpse = crate::engine::damage::player_is_corpse(&state);
         for name in HAND_RELIC_SCALAR_FIELDS {
-            let expected = hand_relic_scalar_value(catalog, name)
+            let expected = player_relic_scalar_value(catalog, name, corpse)
                 .expect("hand relic scalar inventory is closed");
             if !canonical_default(&expected) && !document.player.contains_key(name) {
                 return Err(BoundaryRefusal::MissingRequiredField {
                     entity: Entity::Player,
                     field: name.to_owned(),
                 });
+            }
+        }
+        if let Some(value) = &confused_wire {
+            if canonical_default(value) {
+                return Err(BoundaryRefusal::NonCanonicalDefault {
+                    entity: Entity::Player,
+                    field: CONFUSED_FIELD.to_owned(),
+                });
+            }
+            let expected = player_relic_scalar_value(catalog, CONFUSED_FIELD, corpse)
+                .expect("confused is a hand relic scalar");
+            if value != &expected {
+                return Err(unrepresentable(
+                    Entity::Player,
+                    CONFUSED_FIELD,
+                    if corpse {
+                        "a dead player's ConfusedPower is removed with its powers"
+                    } else {
+                        "immutable relic scalar disagrees with relics_entering"
+                    },
+                ));
             }
         }
         let expected_template_relics = template_relic_inventory(catalog);
@@ -20459,8 +20533,9 @@ impl HotBoundary {
                 player.insert(field.name.to_owned(), value);
             }
         }
+        let corpse = crate::engine::damage::player_is_corpse(state);
         for name in HAND_RELIC_SCALAR_FIELDS {
-            let value = hand_relic_scalar_value(catalog, name)
+            let value = player_relic_scalar_value(catalog, name, corpse)
                 .expect("hand relic scalar inventory is closed");
             if !canonical_default(&value) {
                 player.insert(name.to_owned(), value);
@@ -30498,6 +30573,302 @@ mod tests {
                     .and_then(|catalog| HotBoundary::from_canonical(&malformed, &catalog)),
                 Err(BoundaryRefusal::UnrepresentableValue { .. })
             ));
+        }
+    }
+
+    /// #4513: a player who dies holding powers in every listener ledger the
+    /// boundary authenticates leaves a corpse the boundary reads back
+    /// unchanged, with no power left and every ledger empty.
+    #[test]
+    fn a_player_corpse_round_trips_with_every_power_and_ledger_stripped() {
+        let mut document = fixture();
+        for (name, value) in [
+            ("block_next_turn_order", json!(["block_next_turn"])),
+            ("block_next_turn", json!(6)),
+            (
+                "after_block_gained_power_order",
+                json!(["beacon_of_hope", "juggernaut"]),
+            ),
+            ("beacon_of_hope", json!(1)),
+            ("no_block", json!(2)),
+            (
+                "after_card_drawn_power_order",
+                json!(["automation", "cacophony"]),
+            ),
+            (
+                "after_card_exhausted_power_order",
+                json!(["feel_no_pain", "dark_embrace"]),
+            ),
+            (
+                "after_damage_given_order",
+                json!(["envenom", "monarchs_gaze", "reaper_form"]),
+            ),
+            (
+                "after_power_amount_changed_power_order",
+                json!(["sleight_of_flesh"]),
+            ),
+            ("before_hand_draw_power_order", json!(["infinite_blades"])),
+            ("before_side_turn_end_power_order", json!([["hailstorm"]])),
+            ("hailstorm", json!(6)),
+            ("corruption", json!(true)),
+            ("result_location_power_order", json!(["corruption"])),
+            ("panache", json!(10)),
+            ("panache_instances", json!([[0, 10, 3, true]])),
+            ("next_after_side_turn_end_power_uid", json!(1)),
+            ("after_side_turn_end_power_order", json!([["panache", 0]])),
+            ("after_card_played_power_order", json!([["panache", 0]])),
+            ("panache_left", json!(3)),
+            ("energy_next_turn", json!(4)),
+            ("after_energy_reset_order", json!(["energy_next_turn"])),
+            ("friendship", json!(2)),
+            ("player_vuln", json!(3)),
+            ("player_vuln_fresh", json!(true)),
+            ("player_weak", json!(4)),
+            ("player_frail", json!(5)),
+            ("player_shrink", json!(1)),
+            ("smoggy", json!(2)),
+            ("smoggy_fresh", json!(true)),
+            ("smog_lock", json!(true)),
+            ("tangled", json!(1)),
+            ("strength", json!(5)),
+            ("dexterity", json!(2)),
+        ] {
+            document.player.insert(name.to_owned(), value);
+        }
+        append_singleton_side_end_row(&mut document, "smoggy");
+        append_singleton_side_end_row(&mut document, "tangled");
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let mut hot = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        assert_eq!(HotBoundary::to_canonical(&hot, &catalog), document);
+
+        let mut events = Vec::new();
+        crate::engine::damage::doom_kill_player(&mut hot, Some(&catalog), &mut events).unwrap();
+        assert!(hot.history.over);
+        crate::engine::damage::strip_dead_player_powers_at_action_end(
+            &mut hot,
+            &catalog,
+            &mut events,
+        )
+        .unwrap();
+        assert!(hot.powers.is_empty(), "{:?}", hot.powers);
+        let corpse = HotBoundary::to_canonical(&hot, &catalog);
+        let rebuilt = HotBoundary::catalog_from_canonical(&corpse).unwrap();
+        let reloaded = HotBoundary::from_canonical(&corpse, &rebuilt).unwrap();
+        assert_eq!(HotBoundary::to_canonical(&reloaded, &rebuilt), corpse);
+        for field in [
+            "after_block_gained_power_order",
+            "after_card_drawn_power_order",
+            "after_card_exhausted_power_order",
+            "after_damage_given_order",
+            "after_power_amount_changed_power_order",
+            "before_hand_draw_power_order",
+            "before_side_turn_end_power_order",
+            "result_location_power_order",
+            "after_side_turn_end_power_order",
+            "after_card_played_power_order",
+            "after_energy_reset_order",
+            "panache_instances",
+            "block_next_turn_order",
+        ] {
+            assert!(
+                corpse
+                    .player
+                    .get(field)
+                    .is_none_or(|value| *value == json!([])),
+                "{field}: {:?}",
+                corpse.player.get(field)
+            );
+        }
+    }
+
+    /// A Toadpoles fixture whose player owns `relics` and so carries
+    /// `confused` (#4514).
+    fn snecko_document(relics: &[&str]) -> CanonicalStateV2 {
+        with_relics(fixture(), relics)
+    }
+
+    /// `document` owning `relics`, with every relic mirror they derive.
+    fn with_relics(mut document: CanonicalStateV2, relics: &[&str]) -> CanonicalStateV2 {
+        document
+            .player
+            .insert("relics_entering".to_owned(), json!(relics));
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        document
+            .player
+            .extend(relic_derived_player_scalars(&catalog));
+        assert_eq!(document.player.get("confused"), Some(&json!(true)));
+        document
+    }
+
+    /// The Snecko relic sets #4514 covers: either relic alone, and both,
+    /// which natively stack one `ConfusedPower`.
+    const SNECKO_RELIC_SETS: [&[&str]; 3] = [
+        &["RELIC.SNECKO_EYE"],
+        &["RELIC.FAKE_SNECKO_EYE"],
+        &["RELIC.SNECKO_EYE", "RELIC.FAKE_SNECKO_EYE"],
+    ];
+
+    /// #4514: a dead Snecko Eye or Fake Snecko Eye owner carries no
+    /// `confused`. `ConfusedPower` is Type 2 and no `ITemporaryPower`, so the
+    /// `Kill`'s `RemoveAllPowersAfterDeath` removes it
+    /// (`player_relic_scalar_value` cites the IL). The corpse projects
+    /// without it and reads back unchanged. A corpse that still claims it,
+    /// or writes the default, refuses by name.
+    #[test]
+    fn a_snecko_corpse_carries_no_confused_and_round_trips() {
+        for relics in SNECKO_RELIC_SETS {
+            let document = snecko_document(relics);
+            let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+            let mut hot = HotBoundary::from_canonical(&document, &catalog).unwrap();
+            assert_eq!(HotBoundary::to_canonical(&hot, &catalog), document);
+
+            let mut events = Vec::new();
+            crate::engine::damage::doom_kill_player(&mut hot, Some(&catalog), &mut events).unwrap();
+            crate::engine::damage::strip_dead_player_powers_at_action_end(
+                &mut hot,
+                &catalog,
+                &mut events,
+            )
+            .unwrap();
+            assert!(crate::engine::damage::player_is_corpse(&hot));
+            let corpse = HotBoundary::to_canonical(&hot, &catalog);
+            assert!(!corpse.player.contains_key("confused"), "{relics:?}");
+            assert_eq!(corpse.player["relics_entering"], json!(relics));
+            let rebuilt = HotBoundary::catalog_from_canonical(&corpse).unwrap();
+            let reloaded = HotBoundary::from_canonical(&corpse, &rebuilt).unwrap();
+            assert_eq!(HotBoundary::to_canonical(&reloaded, &rebuilt), corpse);
+
+            let mut claimed = corpse.clone();
+            claimed.player.insert("confused".to_owned(), json!(true));
+            assert!(
+                matches!(
+                    HotBoundary::from_canonical(&claimed, &rebuilt),
+                    Err(BoundaryRefusal::UnrepresentableValue { ref field, .. })
+                        if field == CONFUSED_FIELD
+                ),
+                "{relics:?}"
+            );
+            let mut written = corpse.clone();
+            written.player.insert("confused".to_owned(), json!(false));
+            assert!(
+                matches!(
+                    HotBoundary::from_canonical(&written, &rebuilt),
+                    Err(BoundaryRefusal::NonCanonicalDefault { ref field, .. })
+                        if field == CONFUSED_FIELD
+                ),
+                "{relics:?}"
+            );
+        }
+    }
+
+    /// #4514: the corpse is exactly the strip's predicate. Flipping any one
+    /// of its three gates (`over`, HP at or below 0, the `Kill`'s
+    /// `player_hooks_deactivated`) makes the player one whose Confused
+    /// stays: the boundary then requires `confused` beside an owned Snecko
+    /// relic, and accepts it.
+    #[test]
+    fn confused_may_be_absent_only_on_the_strips_corpse() {
+        let document = snecko_document(&["RELIC.SNECKO_EYE"]);
+        let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+        let mut hot = HotBoundary::from_canonical(&document, &catalog).unwrap();
+        crate::engine::damage::doom_kill_player(&mut hot, Some(&catalog), &mut Vec::new()).unwrap();
+        crate::engine::damage::strip_dead_player_powers_at_action_end(
+            &mut hot,
+            &catalog,
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let corpse = HotBoundary::to_canonical(&hot, &catalog);
+        assert_eq!(corpse.player.get("over"), Some(&json!(true)));
+        assert_eq!(
+            corpse.player.get("player_hooks_deactivated"),
+            Some(&json!(true))
+        );
+        assert!(corpse.player.get("hp").is_none_or(|hp| *hp == json!(0)));
+        assert!(HotBoundary::from_canonical(&corpse, &catalog).is_ok());
+
+        type Flip = fn(&mut CanonicalStateV2);
+        let flips: [(&str, Flip); 3] = [
+            ("over", |document| {
+                document.player.remove("over");
+            }),
+            ("hp", |document| {
+                document.player.insert("hp".to_owned(), json!(1));
+            }),
+            ("player_hooks_deactivated", |document| {
+                document.player.remove("player_hooks_deactivated");
+            }),
+        ];
+        for (gate, flip) in flips {
+            let mut living = corpse.clone();
+            flip(&mut living);
+            assert!(
+                matches!(
+                    HotBoundary::from_canonical(&living, &catalog),
+                    Err(BoundaryRefusal::MissingRequiredField { ref field, .. })
+                        if field == CONFUSED_FIELD
+                ),
+                "{gate}: {:?}",
+                HotBoundary::from_canonical(&living, &catalog).err()
+            );
+            living.player.insert("confused".to_owned(), json!(true));
+            let loaded = HotBoundary::from_canonical(&living, &catalog)
+                .unwrap_or_else(|refusal| panic!("{gate}: {refusal:?}"));
+            assert!(!crate::engine::damage::player_is_corpse(&loaded), "{gate}");
+            assert_eq!(
+                HotBoundary::to_canonical(&loaded, &catalog),
+                living,
+                "{gate}"
+            );
+        }
+    }
+
+    /// #4514: a revive is no death. Lizard Tail or a Fairy in a Bottle heals
+    /// the player before the `Kill`, so `RemoveAllPowersAfterDeath` never
+    /// runs and Confused stays on the living player.
+    #[test]
+    fn a_revived_snecko_player_keeps_confused() {
+        for (reviver, fairy) in [("lizard_tail", false), ("fairy", true)] {
+            let mut document = if fairy {
+                with_relics(
+                    potion_document(json!(["FAIRY_IN_A_BOTTLE"]), json!(["FAIRY_IN_A_BOTTLE"])),
+                    &["RELIC.SNECKO_EYE"],
+                )
+            } else {
+                snecko_document(&["RELIC.SNECKO_EYE", "RELIC.LIZARD_TAIL"])
+            };
+            document.player.insert("hp".to_owned(), json!(5));
+            let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
+            let mut hot = HotBoundary::from_canonical(&document, &catalog)
+                .unwrap_or_else(|refusal| panic!("{reviver}: {refusal:?}"));
+            let mut events = Vec::new();
+            crate::engine::damage::monster_attack_player_with_catalog(
+                &mut hot,
+                &catalog,
+                0,
+                99,
+                1,
+                &mut events,
+            )
+            .unwrap();
+            crate::engine::damage::strip_dead_player_powers_at_action_end(
+                &mut hot,
+                &catalog,
+                &mut events,
+            )
+            .unwrap();
+            // 99 damage on 5 HP: only the revive leaves the player above 5.
+            assert!(hot.hp > 5, "{reviver}: {}", hot.hp);
+            assert!(!hot.history.over, "{reviver}");
+            assert!(!crate::engine::damage::player_is_corpse(&hot), "{reviver}");
+            let revived = HotBoundary::to_canonical(&hot, &catalog);
+            assert_eq!(
+                revived.player.get("confused"),
+                Some(&json!(true)),
+                "{reviver}"
+            );
+            let reloaded = HotBoundary::from_canonical(&revived, &catalog).unwrap();
+            assert_eq!(HotBoundary::to_canonical(&reloaded, &catalog), revived);
         }
     }
 
@@ -40722,7 +41093,7 @@ mod issue3629_writer_round_trip_tests {
             Case {
                 relics: &[RelicId::RelicBookmark],
                 first: First::EndTurn,
-                ..case("Bookmark", &[StrikeIronclad])
+                ..case("Bookmark", &[Sow])
             },
             Case {
                 first: First::Potion(PotionId::TouchOfInsanity),

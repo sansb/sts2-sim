@@ -94,7 +94,11 @@ _LOWER_RESTRICTED = {REST, ELITE}           # rows 1-5
 #              stable-shuffled list of modifiable Unknowns.
 #   bgh counts MapPointTypeCounts::.ctor(ActMap) (RVA 0x10e1e4) counts
 #              Unknown and Rest among modifiable rooms only.
-_V0_113_RULE_BUILDS = frozenset({"v0.113.0"})
+# v0.113.1 changes no generator body (sim/meta/version-impact/v0.113.1.json),
+# and neither do v0.114.0 nor v0.115.0 (sim/meta/version-impact/
+# v0.114.0.json and v0.115.0.json `rng`).
+_V0_113_RULE_BUILDS = frozenset({"v0.113.0", "v0.113.1", "v0.114.0",
+                                 "v0.115.0"})
 
 
 def _v113_rules(rng: Rng) -> bool:

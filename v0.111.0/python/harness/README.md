@@ -349,6 +349,68 @@ admitted; the harness still establishes the local-oracle and independently
 enumerated RNG/census/value surfaces rather than substituting for solver
 behavior.
 
+## Games v0.113.x and v0.114.0 — build-gated seams (#4475)
+
+v0.113.0 changed four test seams the harness constructs with, and v0.114.0 a
+fifth. `host.py` now holds one helper per seam; each reads the signature the
+loaded `sts2.dll` declares and refuses by name on a parameter it does not
+know. The IL cites are in each helper's docstring.
+
+| Helper | v0.111.0 | v0.113.0 onward |
+|---|---|---|
+| `create_for_test`, `create_for_new_run` | no custom flag | `isCustomGame` / `isCustom` (false: a Standard run) |
+| `ascension_manager` | `(level)` | `(gameMode, level)` |
+| `combat_state` | `..., MultiplayerScalingModel` | `..., RunModels, Dominion`, as `CombatRoom` passes them |
+| `use_local_selector` | `CardSelectCmd.PushSelector(sel, true)` | `RunManager.Instance.CardSelectorStack.UseLocalSelector(sel)`, after `InitializeShared` |
+| `push_selector` | `CardSelectCmd.PushSelector(sel, false)` | `CardSelectorStack.PushSelector(player, sel)` |
+| `upgrade_internal` | `UpgradeInternal()` | v0.114.0: `UpgradeInternal(silent: false)` |
+| `merchant_inventory` | `MerchantRoom.GetLocalInventory()` | `RunManager.Instance.MerchantSynchronizer.GetLocalInventory()` |
+| `purchase_merchant_entry` | `MerchantEntry.OnTryPurchaseWrapper(inv, ignoreCost: false, ...)` | `MerchantSynchronizer.PurchaseLocalEntry(entry)`, as `NMerchantSlot.OnSelected` calls it |
+| `pick_treasure_relic` | `RelicsAwarded` is `Action<List<RelicPickingResult>>` | `Action<List<RelicPickingResult>, bool>`; refuses a false bool (a second Blitz round) |
+
+`experiment._Fight`, `conformance.py`, `probe_encounter_stream.py`,
+`probe_relic_hook_choice.py`, `run_env.py` and the v0.111.0, v0.113.1 and
+v0.114.0 crates' `tests/native/probe.py` use them. The other probes already bound
+`CreateForTest` by parameter name.
+
+Checked on 2026-11-25: the v0.114.0 crate's `probe.py drive` on the v0.114.0
+DLL (sha256 `ae309f85…`) re-recorded the three lane-2 and six Timber
+witnesses byte-identical to the committed `*.native.json`, and explored both
+answers of `sculpting_seance` through the local selector. On the v0.111.0
+archive the harness gives byte-identical `probe.py drive` output to the
+harness before this change, and `run_env.py` the same 8-floor trace.
+
+`run_env.py` plays a whole run on v0.113.1 and v0.114.0. The merchant moved
+behind `RunManager.MerchantSynchronizer` in v0.113.0; `merchant_inventory`
+and `purchase_merchant_entry` carry it (#4479). `TreasureRoomRelicSynchronizer.
+RelicsAwarded` gained a bool saying relic picking is over;
+`pick_treasure_relic` subscribes with the event's own delegate type (#4490).
+Checked on 2026-11-25: `run_env.py --seed SPIKE00001 --heal` on the v0.114.0
+archive bought Shockwave (85 gold) at the floor-5 merchant, took Meat on the
+Bone from the floor-10 chest and Candelabra from the floor-26 chest, and died
+in the floor-33 fight (805 decisions); v0.113.1 the same. On v0.111.0 it
+gives the same 49-floor trace (1081 decisions) as before. The v0.111.0 and
+v0.113.1 crates' `tests/native/probe.py` use `use_local_selector` and
+`upgrade_internal`, and run on v0.113.1. The `demo_*.py` spike scripts are
+not ported.
+
+`install_headless_cancel` lets a `GameAction` cancel headless (#4510).
+`GameAction::Cancel` defers its completion through `Godot.Callable.
+CallDeferred`, a native call, so the first cancel used to segfault the
+process (exit -11). A native probe reached it with a `use` step that gave a
+target to a potion that takes none: `UsePotionAction` cancels when
+`PotionModel.IsValidTarget` is false. The helper installs the three patches
+`run_env.boot()` always had (the `Cancel` replacement, the potion
+`CancelAction` bodies under test mode, and the played path for a cancelled
+finish), and refuses by name if one of their targets moved. The IL is the
+same on v0.111.0, v0.113.1 and v0.114.0 (RVAs in the docstrings). The three
+crates' `tests/native/probe.py` call it after the boot, and their `use` step
+records a cancelled use as `Canceled`. Checked on 2026-11-26: `run_env.py
+--seed SPIKE00001 --heal` gives the same 805-decision trace on v0.114.0 and
+v0.113.1 and the same 1081-decision trace on v0.111.0, and `probe.py drive`
+re-records the v0.114.0 Leg Sweep and Knockdown Sleight witnesses
+byte-identical.
+
 ## Character-card pool census — `probe_card_pools.py` (#667)
 
 Splash composes its candidate list from `UnlockState.CharacterCardPools`,
@@ -764,7 +826,8 @@ venv/bin/python run_env.py --replay-trace t.json     # same decisions, fresh pro
 
 Choices go in through the seams the view uses: `PlayCardAction` and
 `EndPlayerTurnAction` on the input queue, the Event, RestSite and
-TreasureRoomRelic synchronizers, `MerchantEntry.OnTryPurchaseWrapper`, a Python
+TreasureRoomRelic synchronizers, the merchant slot's purchase (`host.
+purchase_merchant_entry`), a Python
 `ICardSelector` pushed on `CardSelectCmd`, and `RewardsSet.testSelector`. Where
 the view itself makes a model call, the driver makes it: `CombatRoom.
 OfferRoomEndRewards` after a won fight (`NCombatUi.OnCombatWon`),

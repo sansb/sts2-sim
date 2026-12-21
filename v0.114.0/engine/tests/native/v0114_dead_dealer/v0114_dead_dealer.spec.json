@@ -1,0 +1,319 @@
+{
+ "v0114_dead_dealer_omnislice": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE_DEADDEALER",
+  "deck": [
+   "OMNISLICE",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "OMNISLICE",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    3
+   ],
+   [
+    "hp",
+    1,
+    20
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "hp",
+    0,
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "OMNISLICE",
+    1
+   ],
+   [
+    "snap",
+    "after"
+   ]
+  ]
+ },
+ "v0114_dead_dealer_omnislice_live": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE_DEADDEALER",
+  "deck": [
+   "OMNISLICE",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "OMNISLICE",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    3
+   ],
+   [
+    "hp",
+    1,
+    20
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "hp",
+    0,
+    3
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "OMNISLICE",
+    1
+   ],
+   [
+    "snap",
+    "after"
+   ]
+  ]
+ },
+ "v0114_dead_dealer_omnislice_lizard": {
+  "character": "Ironclad",
+  "relics": [
+   "LIZARD_TAIL"
+  ],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE_DEADDEALER",
+  "deck": [
+   "OMNISLICE",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "OMNISLICE",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    3
+   ],
+   [
+    "hp",
+    1,
+    20
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "hp",
+    0,
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "OMNISLICE",
+    1
+   ],
+   [
+    "snap",
+    "after"
+   ]
+  ]
+ },
+ "v0114_dead_dealer_timber": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE_DEADDEALER",
+  "deck": [
+   "TIMBER",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "TIMBER",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    3
+   ],
+   [
+    "hp",
+    1,
+    5
+   ],
+   [
+    "hp",
+    2,
+    40
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "hp",
+    0,
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "TIMBER",
+    1
+   ],
+   [
+    "snap",
+    "after"
+   ]
+  ]
+ },
+ "v0114_dead_dealer_timber_live": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE_DEADDEALER",
+  "deck": [
+   "TIMBER",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "TIMBER",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    3
+   ],
+   [
+    "hp",
+    1,
+    5
+   ],
+   [
+    "hp",
+    2,
+    40
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "hp",
+    0,
+    3
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "TIMBER",
+    1
+   ],
+   [
+    "snap",
+    "after"
+   ]
+  ]
+ }
+}

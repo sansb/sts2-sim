@@ -72,14 +72,13 @@ def _generic_list(elem_t, items=()):
 
 
 def _unlock_state():
-    unlock_t = _find("UnlockState")
-    ctor = next(c for c in unlock_t.GetConstructors(ALL)
-                if c.GetParameters().Length == 3)
+    ctor, tail = host.unlock_state_ctor()
     return ctor.Invoke(Array[Object]([
         _generic_list(
             String, [String(epoch) for epoch in FULL_UNLOCK_EPOCHS]),
         _generic_list(_find("ModelId"), []),
         Int32(1000),
+        *tail,
     ]))
 
 

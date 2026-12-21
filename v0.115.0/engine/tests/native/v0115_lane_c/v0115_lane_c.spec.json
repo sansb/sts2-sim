@@ -1,0 +1,460 @@
+{
+ "v0115_fear": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "FEAR",
+   "FEAR+",
+   "STRIKE_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "FEAR[Ethereal]",
+      "FEAR+[Ethereal]",
+      "STRIKE_NECROBINDER"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "FEAR[Ethereal]",
+    1
+   ],
+   [
+    "play",
+    "FEAR+[Ethereal]",
+    2
+   ]
+  ]
+ },
+ "v0115_sow": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "SOW",
+   "SOW+",
+   "STRIKE_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "SOW",
+      "SOW+",
+      "STRIKE_NECROBINDER"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SOW"
+   ],
+   [
+    "play",
+    "SOW+"
+   ]
+  ]
+ },
+ "v0115_blight_strike": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "BLIGHT_STRIKE",
+   "BLIGHT_STRIKE+",
+   "STRIKE_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "BLIGHT_STRIKE",
+      "BLIGHT_STRIKE+",
+      "STRIKE_NECROBINDER"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "BLIGHT_STRIKE",
+    1
+   ],
+   [
+    "play",
+    "BLIGHT_STRIKE+",
+    2
+   ]
+  ]
+ },
+ "v0115_sculpting_plus_none": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "SCULPTING_STRIKE+",
+   "FEAR",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "SCULPTING_STRIKE+",
+      "FEAR[Ethereal]"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SCULPTING_STRIKE+",
+    1
+   ]
+  ]
+ },
+ "v0115_sculpting_plus_one": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "SCULPTING_STRIKE+",
+   "FEAR",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "SCULPTING_STRIKE+",
+      "FEAR[Ethereal]",
+      "DEFEND_NECROBINDER"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SCULPTING_STRIKE+",
+    1
+   ]
+  ]
+ },
+ "v0115_sculpting_plus_two": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "SCULPTING_STRIKE+",
+   "FEAR",
+   "DEFEND_NECROBINDER",
+   "STRIKE_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "SCULPTING_STRIKE+",
+      "FEAR[Ethereal]",
+      "DEFEND_NECROBINDER",
+      "STRIKE_NECROBINDER"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SCULPTING_STRIKE+",
+    1
+   ]
+  ]
+ },
+ "v0115_sculpting_plus_three": {
+  "character": "Necrobinder",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "SCULPTING_STRIKE+",
+   "FEAR",
+   "DEFEND_NECROBINDER",
+   "STRIKE_NECROBINDER",
+   "SOW",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "SCULPTING_STRIKE+",
+      "FEAR[Ethereal]",
+      "DEFEND_NECROBINDER",
+      "STRIKE_NECROBINDER",
+      "SOW"
+     ],
+     "draw": [
+      "DEFEND_NECROBINDER",
+      "DEFEND_NECROBINDER"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "SCULPTING_STRIKE+",
+    1
+   ]
+  ]
+ },
+ "v0115_optimism": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "SADNESS",
+   "OPTIMISM",
+   "SADNESS",
+   "OPTIMISM+",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "SADNESS",
+      "OPTIMISM",
+      "SADNESS",
+      "OPTIMISM+"
+     ],
+     "draw": [
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "OPTIMISM"
+   ],
+   [
+    "play",
+    "OPTIMISM+"
+   ]
+  ]
+ },
+ "v0115_optimism_plus": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "OPTIMISM+",
+   "SADNESS",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "energy",
+    9
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "OPTIMISM+",
+      "SADNESS"
+     ],
+     "draw": [
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "OPTIMISM+"
+   ]
+  ]
+ },
+ "v0115_locked_in": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "deck": [
+   "LOCKED_IN",
+   "LOCKED_IN+",
+   "QUICK_SHOT",
+   "DEFEND_FOOL",
+   "DEFEND_FOOL"
+  ],
+  "script": [
+   [
+    "energy",
+    0
+   ],
+   [
+    "arrange",
+    {
+     "hand": [
+      "LOCKED_IN",
+      "LOCKED_IN+"
+     ],
+     "draw": [
+      "QUICK_SHOT",
+      "DEFEND_FOOL",
+      "DEFEND_FOOL"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "LOCKED_IN"
+   ],
+   [
+    "play",
+    "LOCKED_IN+"
+   ]
+  ]
+ }
+}

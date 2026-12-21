@@ -191,6 +191,41 @@ def test_event_association_uses_exact_depth_and_replay_monster_identity():
     assert analyzed.issues == ()
 
 
+def test_event_association_ignores_player_pets_in_replay_checkpoint():
+    fight = _fight(
+        node_type="event",
+        encounter="ENCOUNTER.CORPSE_SLUGS_WEAK",
+        monsters=["MONSTER.CORPSE_SLUG", "MONSTER.CORPSE_SLUG"])
+    candidates = [_candidate(
+        "previous", shuffle=9, combat_card_selection=4)]
+    for pet in ("OSTY", "MONSTER.OSTY", "BYRDINE_MONSTER", "BYRDPIP",
+                "PAELS_LEGION", "WUPPY"):
+        analyzed = provenance.analyze_bundle(
+            {"start_time": 10},
+            {"schema_version": 2, "fights": [_record(candidates)]},
+            decoder=lambda _data, p=pet: _replay(
+                monsters=(p, "CORPSE_SLUG", "CORPSE_SLUG")),
+            parsed_run=_run(fight))
+        assert analyzed.resolved_fights == (0,), pet
+        assert analyzed.issues == (), pet
+
+    pet_only = provenance.analyze_bundle(
+        {"start_time": 10},
+        {"schema_version": 2, "fights": [_record(candidates)]},
+        decoder=lambda _data: _replay(monsters=("OSTY",)),
+        parsed_run=_run(fight))
+    assert pet_only.resolved_fights == ()
+    assert [i.reason for i in pet_only.issues] == ["association_unmatched"]
+
+    wrong_enemy = provenance.analyze_bundle(
+        {"start_time": 10},
+        {"schema_version": 2, "fights": [_record(candidates)]},
+        decoder=lambda _data: _replay(monsters=("OSTY", "ENTOMANCER")),
+        parsed_run=_run(fight))
+    assert wrong_enemy.resolved_fights == ()
+    assert [i.reason for i in wrong_enemy.issues] == ["association_unmatched"]
+
+
 def test_unresolved_and_legacy_records_still_use_replay_counters():
     raw = {"start_time": 10}
     replay = _replay()

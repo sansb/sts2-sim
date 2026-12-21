@@ -110,10 +110,14 @@ fn nested_serpent_horn_hellraiser_death_skips_later_panache_object() {
         next.monsters[1]["hp"], 94,
         "lethal Thorns cannot cancel the already computed Strike"
     );
-    assert_eq!(
-        next.player["panache_instances"][0][2], 2,
-        "owner hooks deactivate inside Serpent Form's nested Horn/Strike before later Panache"
-    );
+    // The later Panache never ran: the owner's hooks went inside Serpent
+    // Form's nested Horn/Strike. The action's end then removes the dead
+    // owner's Panache with every other power (#4513).
+    // The pre-strip count (the later Panache still at 2) is pinned on the
+    // engine side, `damage::corpse_strip_tests::
+    // a_nested_owner_death_leaves_the_later_panache_unrun_before_the_strip`.
+    assert!(!next.player.contains_key("panache_instances"));
+    assert!(!next.player.contains_key("panache"));
 }
 
 #[test]
@@ -360,7 +364,11 @@ fn cold_hologram_selection_resumes_the_same_owner_membership_checks() {
     let next = engine::apply_action_into(&state, &catalog, &actions[0], &mut Vec::new()).unwrap();
     let wire = HotBoundary::try_to_canonical(&next, &catalog).unwrap();
     assert_eq!(wire.player["player_hooks_deactivated"], true);
-    assert_eq!(wire.player["panache_instances"][0][2], 2);
+    // The dead owner's Panache went at the action's end (#4513).
+    // The pre-strip count (the later Panache still at 2) is pinned on the
+    // engine side, `damage::corpse_strip_tests::
+    // a_nested_owner_death_leaves_the_later_panache_unrun_before_the_strip`.
+    assert!(!wire.player.contains_key("panache_instances"));
     let cold_catalog = HotBoundary::catalog_from_canonical(&wire).unwrap();
     let cold = HotBoundary::from_canonical(&wire, &cold_catalog).unwrap();
     assert_eq!(

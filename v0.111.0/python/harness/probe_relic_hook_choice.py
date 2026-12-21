@@ -675,7 +675,7 @@ def run(name, answers):
     for idx, label in enumerate(spec["deck"]):
         clone = call(_model_by_id("CARD." + label.rstrip("+"), "CardModel"), "MutableClone")
         for _ in range(label.count("+")):
-            call(clone, "UpgradeInternal")
+            host.upgrade_internal(clone)
         add.Invoke(deck, Array[Object]([clone, Int32(idx), False]))
     E._grant_relics(player, ["RELIC." + r for r in spec["relics"]])
     E._grant_potions(player, ["POTION." + name for name in spec.get("potions", [])])
@@ -683,7 +683,8 @@ def run(name, answers):
                  spec.get("encounter", "ENCOUNTER.TOADPOLES_WEAK"), spec.get("seed", "W3822"))
     selector = [c for c in find("TestCardSelector").GetConstructors(ALL)
                 if not c.IsStatic][0].Invoke(Array[Object]([]))
-    _method(find("CardSelectCmd"), "PushSelector").Invoke(None, Array[Object]([selector, True]))
+    # Kept referenced and never disposed: the selector stays installed.
+    selector_scope = host.use_local_selector(selector)  # noqa: F841
     out = []
     pending = iter(answers)
     # Real waits start at the scenario's root: its setup ran headless.

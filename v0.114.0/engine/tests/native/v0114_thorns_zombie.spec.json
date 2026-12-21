@@ -1,0 +1,106 @@
+{
+  "v0114_thorns_zombie_last_enemy": {
+    "character": "Ironclad",
+    "deck": ["STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD", "DEFEND_IRONCLAD"],
+    "encounter": "TOADPOLES_WEAK",
+    "relics": [],
+    "seed": "PROBE2655",
+    "script": [
+      ["arrange", {"hand": ["STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD", "DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+      ["power", 0, "InfernoPower", 6],
+      ["hp", 1, 10],
+      ["hp", 2, 4],
+      ["power", 1, "ThornsPower", 2],
+      ["snap", "root"],
+      ["play", "STRIKE_IRONCLAD", 1]
+    ]
+  },
+  "v0114_thorns_zombie_end_turn_spiken": {
+    "character": "Ironclad",
+    "deck": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"],
+    "encounter": "TOADPOLES_WEAK",
+    "relics": ["GREMLIN_HORN"],
+    "seed": "PROBE2655",
+    "script": [
+      ["arrange", {"hand": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+      ["hp", 1, 10],
+      ["hp", 2, 20],
+      ["power", 1, "ThornsPower", 2],
+      ["snap", "root"],
+      ["play", "INFERNO", null],
+      ["play", "STRIKE_IRONCLAD", 1],
+      ["end"]
+    ]
+  },
+  "v0114_thorns_zombie_end_turn_whirl": {
+    "character": "Ironclad",
+    "deck": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"],
+    "encounter": "TOADPOLES_WEAK",
+    "relics": [],
+    "seed": "PROBE2655",
+    "script": [
+      ["arrange", {"hand": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+      ["hp", 1, 20],
+      ["hp", 2, 10],
+      ["power", 2, "ThornsPower", 2],
+      ["snap", "root"],
+      ["play", "INFERNO", null],
+      ["play", "STRIKE_IRONCLAD", 2],
+      ["end"]
+    ]
+  },
+  "v0114_thorns_zombie_twin_strike": {
+    "character": "Ironclad",
+    "deck": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"],
+    "encounter": "TOADPOLES_WEAK",
+    "relics": [],
+    "seed": "PROBE2655",
+    "script": [
+      ["arrange", {"hand": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+      ["hp", 1, 10],
+      ["hp", 2, 20],
+      ["power", 1, "ThornsPower", 2],
+      ["snap", "root"],
+      ["play", "INFERNO", null],
+      ["play", "TWIN_STRIKE", 1],
+      ["end"]
+    ]
+  },
+  "v0114_thorns_zombie_aoe_after": {
+    "character": "Ironclad",
+    "deck": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"],
+    "encounter": "TOADPOLES_WEAK",
+    "relics": [],
+    "seed": "PROBE2655",
+    "script": [
+      ["arrange", {"hand": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+      ["hp", 1, 10],
+      ["hp", 2, 20],
+      ["power", 1, "ThornsPower", 2],
+      ["snap", "root"],
+      ["play", "INFERNO", null],
+      ["play", "STRIKE_IRONCLAD", 1],
+      ["play", "THUNDERCLAP", null],
+      ["end"]
+    ]
+  },
+  "v0114_thorns_zombie_turn_end_powers": {
+    "character": "Ironclad",
+    "deck": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"],
+    "encounter": "TOADPOLES_WEAK",
+    "relics": [],
+    "seed": "PROBE2655",
+    "script": [
+      ["arrange", {"hand": ["INFERNO", "STRIKE_IRONCLAD", "TWIN_STRIKE", "THUNDERCLAP", "DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+      ["hp", 1, 10],
+      ["hp", 2, 20],
+      ["power", 1, "ThornsPower", 2],
+      ["power", 1, "PoisonPower", 3],
+      ["power", 1, "VulnerablePower", 2],
+      ["snap", "root"],
+      ["play", "INFERNO", null],
+      ["play", "STRIKE_IRONCLAD", 1],
+      ["end"]
+    ]
+  }
+}

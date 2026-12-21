@@ -1,0 +1,1029 @@
+{
+ "v0114_thorns_inferno_strike": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    3
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_twin_strike": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    3
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "TWIN_STRIKE",
+    1
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_thunderclap": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    3
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "THUNDERCLAP"
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_strike_survives": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    10
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_strike_zero": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    8
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_strike_horn": {
+  "character": "Ironclad",
+  "relics": [
+   "GREMLIN_HORN"
+  ],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    3
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_strike_ends": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    3
+   ],
+   [
+    "hp",
+    2,
+    1
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_strike_live": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "TWIN_STRIKE",
+   "THUNDERCLAP",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "TWIN_STRIKE",
+      "THUNDERCLAP",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    20
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_echoing_slash": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "ECHOING_SLASH",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "ECHOING_SLASH",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    5
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    2
+   ],
+   [
+    "hp",
+    1,
+    3
+   ],
+   [
+    "hp",
+    2,
+    50
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    1
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "ECHOING_SLASH"
+   ]
+  ]
+ },
+ "v0114_thorns_inferno_omnislice": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBE2655",
+  "deck": [
+   "OMNISLICE",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "OMNISLICE",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    5
+   ],
+   [
+    "power",
+    0,
+    "InfernoPower",
+    6
+   ],
+   [
+    "hp",
+    1,
+    3
+   ],
+   [
+    "hp",
+    2,
+    20
+   ],
+   [
+    "power",
+    1,
+    "ThornsPower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "OMNISLICE",
+    1
+   ]
+  ]
+ },
+ "v0114_hard_to_kill_block_5": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "EXOSKELETONS_WEAK",
+  "seed": "PROBEHTK",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "StrengthPower",
+    14
+   ],
+   [
+    "block",
+    1,
+    5
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_hard_to_kill_block_12": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "EXOSKELETONS_WEAK",
+  "seed": "PROBEHTK",
+  "deck": [
+   "STRIKE_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "STRIKE_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "power",
+    0,
+    "StrengthPower",
+    4
+   ],
+   [
+    "block",
+    1,
+    12
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "STRIKE_IRONCLAD",
+    1
+   ]
+  ]
+ },
+ "v0114_wuppy_saved_dead": {
+  "character": "Ironclad",
+  "relics": [
+   "WUPPY"
+  ],
+  "relic_set": {
+   "WUPPY": {
+    "MaxHp": 60,
+    "CurrentHp": 0
+   }
+  },
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBEWUP",
+  "deck": [
+   "MELANCHOLY",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "MELANCHOLY",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "snap",
+    "root"
+   ]
+  ]
+ },
+ "v0114_necro_scroll_root": {
+  "character": "Necrobinder",
+  "relics": [
+   "BOUND_PHYLACTERY"
+  ],
+  "encounter": "SCROLLS_OF_BITING_WEAK",
+  "seed": "PROBENEC",
+  "deck": [
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "snap",
+    "root"
+   ]
+  ]
+ },
+ "v0114_necro_scroll_paper_cuts": {
+  "character": "Necrobinder",
+  "relics": [
+   "BOUND_PHYLACTERY"
+  ],
+  "encounter": "SCROLLS_OF_BITING_WEAK",
+  "seed": "PROBENEC",
+  "deck": [
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "power",
+    0,
+    "NecroMasteryPower",
+    1
+   ],
+   [
+    "hp",
+    2,
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "end"
+   ]
+  ]
+ },
+ "v0114_necro_scroll_control": {
+  "character": "Necrobinder",
+  "relics": [
+   "BOUND_PHYLACTERY"
+  ],
+  "encounter": "SCROLLS_OF_BITING_WEAK",
+  "seed": "PROBENEC",
+  "deck": [
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "hp",
+    2,
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "end"
+   ]
+  ]
+ },
+ "v0114_thorns_kills_scroll_mid_attack": {
+  "character": "Necrobinder",
+  "relics": [
+   "BOUND_PHYLACTERY"
+  ],
+  "encounter": "SCROLLS_OF_BITING_WEAK",
+  "seed": "PROBENEC",
+  "deck": [
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "power",
+    0,
+    "ThornsPower",
+    5
+   ],
+   [
+    "hp",
+    2,
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "end"
+   ]
+  ]
+ },
+ "v0114_thorns_kills_lone_scroll_mid_attack": {
+  "character": "Necrobinder",
+  "relics": [
+   "BOUND_PHYLACTERY"
+  ],
+  "encounter": "SCROLLS_OF_BITING_WEAK",
+  "seed": "PROBENEC",
+  "deck": [
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER",
+   "DEFEND_NECROBINDER"
+  ],
+  "script": [
+   [
+    "kill",
+    1
+   ],
+   [
+    "kill",
+    3
+   ],
+   [
+    "power",
+    0,
+    "ThornsPower",
+    5
+   ],
+   [
+    "hp",
+    2,
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "end"
+   ]
+  ]
+ },
+ "v0114_unmovable_distinct_plays": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBEUNM",
+  "deck": [
+   "BURNING_PACT",
+   "STRIKE_IRONCLAD",
+   "EVIL_EYE",
+   "DEFEND_IRONCLAD",
+   "STRIKE_IRONCLAD",
+   "STRIKE_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "BURNING_PACT",
+      "STRIKE_IRONCLAD",
+      "EVIL_EYE",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [
+      "STRIKE_IRONCLAD",
+      "STRIKE_IRONCLAD"
+     ],
+     "discard": []
+    }
+   ],
+   [
+    "energy",
+    6
+   ],
+   [
+    "power",
+    0,
+    "UnmovablePower",
+    2
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "play",
+    "BURNING_PACT"
+   ],
+   [
+    "play",
+    "EVIL_EYE"
+   ],
+   [
+    "play",
+    "DEFEND_IRONCLAD"
+   ]
+  ]
+ },
+ "v0114_osty_pending_lethal": {
+  "character": "Ironclad",
+  "relics": [
+   "BOUND_PHYLACTERY"
+  ],
+  "encounter": "TOADPOLES_WEAK",
+  "seed": "PROBEOSTY",
+  "deck": [
+   "MELANCHOLY",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD",
+   "DEFEND_IRONCLAD"
+  ],
+  "script": [
+   [
+    "arrange",
+    {
+     "hand": [
+      "MELANCHOLY",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD",
+      "DEFEND_IRONCLAD"
+     ],
+     "draw": [],
+     "discard": []
+    }
+   ],
+   [
+    "hp",
+    1,
+    1
+   ],
+   [
+    "hp",
+    2,
+    1
+   ],
+   [
+    "hp",
+    0,
+    2
+   ],
+   [
+    "power",
+    0,
+    "NecroMasteryPower",
+    1
+   ],
+   [
+    "snap",
+    "root"
+   ],
+   [
+    "end"
+   ]
+  ]
+ }
+}

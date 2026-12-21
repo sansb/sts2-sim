@@ -24,6 +24,8 @@
 //! | `{"cmd":"apply","action":<action>,"native_checkpoints":true}` | also return `native_checkpoints`: each native checkpoint boundary the action passed inside the one apply, in order, as `{"kind","state"}` (`engine::native_checkpoint`, #3242); `state` is null with a `refusal` detail when that state does not project |
 //! | `{"cmd":"apply","action":<action>,"presentation_marks":true}` | also return `presentation_marks`: each automatic play the action ran, as ordered `{"kind":"autoplay_begin"\|"autoplay_end","source","card","state"}` with a visible-state summary (`engine::presentation`); review rows only, never compared |
 //! | `{"cmd":"resolve_selection","uids":[…]}` | the unique `select` action applying exactly these uids in this order (`engine::recorded_selection_answer`): an ordered-extension answer kept out of `legal` (Ashwater/Gambler's Brew, #2524), else the one offered answer whose decode names them (#3125); `{"action":null}` when none does, a refusal when two do |
+//! | `{"cmd":"unrecorded_choice","checkpoint":<native full_state>}` | the `select` actions answering an open choice the capture did not record, read from the paused action's completed-action checkpoint (`recorded::unrecorded_choice_answers`): more than one only for identical physical cards; a refusal when none or two distinguishable answers reach it. With `"play":<play action>` the choice is that play's own selection and the answers are plays |
+//! | `{"cmd":"reaches_checkpoint","checkpoint":<native full_state>}` | `{"reaches":bool}`: whether the loaded state shows what that checkpoint shows, by the comparison `unrecorded_choice` answers with (`recorded::state_reaches_checkpoint`) |
 //! | `{"cmd":"project"}` | project the loaded state to canonical v2 |
 //! | `{"cmd":"intents"}` | each monster's displayed intent (presentation only; see below) |
 //! | `{"cmd":"manifest"}` | the derived capability manifest (D6) |
@@ -225,6 +227,8 @@ fn handle(line: &str, session: &mut Option<Session>) -> (String, bool) {
         "legal" => (legal(session), false),
         "apply" => (apply(object, session), false),
         "resolve_selection" => (resolve_selection(object, session), false),
+        "unrecorded_choice" => (unrecorded_choice(object, session), false),
+        "reaches_checkpoint" => (reaches_checkpoint(object, session), false),
         "project" => (project(session), false),
         "intents" => (intents(session), false),
         "manifest" => (manifest(), false),
@@ -244,7 +248,7 @@ fn handle(line: &str, session: &mut Option<Session>) -> (String, bool) {
                 RefusalKind::UnknownCommand,
                 format!(
                     "unknown cmd {other:?}; expected one of \
-                     load, legal, apply, resolve_selection, project, intents, manifest, coverage, \
+                     load, legal, apply, resolve_selection, unrecorded_choice, reaches_checkpoint, project, intents, manifest, coverage, \
                      queen_burn_bright_smoke, queen_puppet_strings_smoke, \
                      spectral_hex_smoke, magi_dampen_smoke, whistle_smoke, gremlin_merc_attack_steal_smoke, \
                      fat_gremlin_escape_smoke, thieving_hopper_smoke, aeonglass_intensity_smoke, outbreak_smoke, quit"
@@ -904,6 +908,89 @@ fn resolve_selection(request: &Map<String, Value>, session: &mut Option<Session>
     }
 }
 
+/// Read-only: whether the loaded state shows what a native checkpoint shows
+/// (`recorded::state_reaches_checkpoint`).
+fn reaches_checkpoint(request: &Map<String, Value>, session: &mut Option<Session>) -> String {
+    let Some(loaded) = session.as_ref() else {
+        return no_state("reaches_checkpoint");
+    };
+    let Some(checkpoint) = request.get("checkpoint").filter(|value| value.is_object()) else {
+        return refusal_line(
+            Refusal::new(
+                "reaches_checkpoint",
+                RefusalKind::MissingField,
+                "reaches_checkpoint requires a checkpoint object",
+            ),
+            Map::new(),
+        );
+    };
+    match sts_sim::recorded::state_reaches_checkpoint(&loaded.state, &loaded.catalog, checkpoint) {
+        Ok(reaches) => ok_line(json!({ "reaches": reaches })),
+        Err(detail) => refusal_line(
+            Refusal::new(
+                "reaches_checkpoint",
+                RefusalKind::EngineNotImplemented,
+                detail,
+            ),
+            Map::new(),
+        ),
+    }
+}
+
+/// Read-only: the answers to an open choice the capture did not record
+/// (`recorded::unrecorded_choice_answers`, the recorded-line resolver's own
+/// rule, so the census and the resolver cannot disagree about it).
+fn unrecorded_choice(request: &Map<String, Value>, session: &mut Option<Session>) -> String {
+    let Some(loaded) = session.as_ref() else {
+        return no_state("unrecorded_choice");
+    };
+    let Some(checkpoint) = request.get("checkpoint").filter(|value| value.is_object()) else {
+        return refusal_line(
+            Refusal::new(
+                "unrecorded_choice",
+                RefusalKind::MissingField,
+                "unrecorded_choice requires a checkpoint object",
+            ),
+            Map::new(),
+        );
+    };
+    // With `play`, the choice is the one that card play carries in its own
+    // wire, and the loaded state is the state before the play.
+    let play = match request.get("play").map(decode_action) {
+        Some(Ok(action)) => Some(sts_sim::exact_solve_v1::ExactSolveActionV1::from(action)),
+        Some(Err(detail)) => {
+            return refusal_line(
+                Refusal::new("unrecorded_choice", RefusalKind::MalformedAction, detail),
+                Map::new(),
+            );
+        }
+        None => None,
+    };
+    match sts_sim::recorded::unrecorded_choice_answers(
+        &loaded.state,
+        &loaded.catalog,
+        checkpoint,
+        play.as_ref(),
+        None,
+    ) {
+        Ok(answers) => ok_line(json!({
+            "actions": answers
+                .into_iter()
+                .filter_map(|answer| Action::try_from(answer).ok())
+                .map(|action| encode_action(&action))
+                .collect::<Vec<_>>(),
+        })),
+        Err(detail) => refusal_line(
+            Refusal::new(
+                "unrecorded_choice",
+                RefusalKind::EngineNotImplemented,
+                detail,
+            ),
+            Map::new(),
+        ),
+    }
+}
+
 fn apply(request: &Map<String, Value>, session: &mut Option<Session>) -> String {
     let Some(loaded) = session.as_mut() else {
         return no_state("apply");
@@ -1023,14 +1110,22 @@ fn apply(request: &Map<String, Value>, session: &mut Option<Session>) -> String 
 /// boundary's refusal, so a driver fails that checkpoint by name rather than
 /// silently skipping it.
 fn native_checkpoints_json(
-    recorded: &[(engine::native_checkpoint::NativeCheckpointKind, HotState)],
+    recorded: &[engine::native_checkpoint::RecordedCheckpoint],
     catalog: &Catalog,
 ) -> Value {
     Value::Array(
         recorded
             .iter()
-            .map(
-                |(kind, state)| match HotBoundary::try_to_canonical(state, catalog) {
+            .map(|(kind, state)| {
+                // A boundary the engine could not write (#4520) and one that
+                // does not project fail the same way.
+                let projected = state
+                    .as_ref()
+                    .map_err(ToString::to_string)
+                    .and_then(|state| {
+                        HotBoundary::try_to_canonical(state, catalog).map_err(|r| r.to_string())
+                    });
+                match projected {
                     Ok(document) => json!({
                         "kind": kind.as_str(),
                         "state": serde_json::to_value(&document)
@@ -1039,10 +1134,10 @@ fn native_checkpoints_json(
                     Err(refusal) => json!({
                         "kind": kind.as_str(),
                         "state": null,
-                        "refusal": refusal.to_string(),
+                        "refusal": refusal,
                     }),
-                },
-            )
+                }
+            })
             .collect(),
     )
 }
@@ -1830,7 +1925,10 @@ mod tests {
         let catalog = HotBoundary::catalog_from_canonical(&document).unwrap();
         let state = HotBoundary::from_canonical(&document, &catalog).unwrap();
         let reported = native_checkpoints_json(
-            &[(NativeCheckpointKind::VoidFormEndTurnRequest, state.clone())],
+            &[(
+                NativeCheckpointKind::VoidFormEndTurnRequest,
+                Ok(state.clone()),
+            )],
             &catalog,
         );
         assert_eq!(reported[0]["kind"], "void_form_end_turn_request");
@@ -1845,7 +1943,7 @@ mod tests {
         let empty = CatalogBuilder::new().build();
         assert!(HotBoundary::try_to_canonical(&state, &empty).is_err());
         let reported = native_checkpoints_json(
-            &[(NativeCheckpointKind::AutoPostHookFinished, state)],
+            &[(NativeCheckpointKind::AutoPostHookFinished, Ok(state))],
             &empty,
         );
         assert_eq!(reported.as_array().unwrap().len(), 1);
@@ -1856,6 +1954,21 @@ mod tests {
                 .as_str()
                 .is_some_and(|detail| !detail.is_empty())
         );
+
+        // #4520: a boundary the engine could not write (its corpse strip
+        // refused) is reported in its place with that refusal.
+        let refusal = engine::EngineRefusal::MalformedArgs("player death listener ledger");
+        let reported = native_checkpoints_json(
+            &[(
+                NativeCheckpointKind::AutoPostHookFinished,
+                Err(refusal.clone()),
+            )],
+            &catalog,
+        );
+        assert_eq!(reported.as_array().unwrap().len(), 1);
+        assert_eq!(reported[0]["kind"], "auto_post_hook_finished");
+        assert_eq!(reported[0]["state"], Value::Null);
+        assert_eq!(reported[0]["refusal"], json!(refusal.to_string()));
     }
 
     #[test]

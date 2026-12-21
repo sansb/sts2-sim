@@ -467,7 +467,7 @@ def input_behind_open_choice(before, kind):
     None: Rust is not parked on one of the named hook choices, or `kind` is
     not a card play or a potion, and the input is resolved where it stands.
     """
-    if kind not in ('NetPlayCardAction', 'NetUsePotionAction'):
+    if kind not in ('NetPlayCardAction', 'NetUsePotionAction', 'NetDiscardPotionGameAction'):
         return None
     pending = before['player'].get('pending') or []
     hook = pending[0] if pending else None
@@ -555,7 +555,34 @@ NATIVE_POST_COMBAT_ONLY_PLAYER_POWERS = frozenset({
 #: than skipped. A Bool slot compares as 0/1. (ImitationLearningPower shares
 #: a name with a list-valued spec, so it is left out and reports
 #: `power_not_projected`.)
+#:
+#: The four `*_DOMINION_POWER` / `YOU_ARE_MINE_POWER` ids are the v0.113
+#: Dread run's player-side Dominion powers (#4285; v0.113.1 `get_Type` RVAs
+#: `0xa7e02`, `0xad997`, `0xae1d7`, `0xb5e42`), which the v0.113.1 crate
+#: carries as `PowerId` slots of the same stripped names
+#: (`engine/dread/player.rs`). Each is compared by its `Amount`; the
+#: Insatiable one's `DisplayAmount` (`2 + TurnNumber`, RVA `0xad9a0`) is not
+#: its amount.
 _NATIVE_PLAYER_POWER_DIRECT = frozenset({
+    'AEONGLASS_DOMINION_POWER', 'INSATIABLE_DOMINION_POWER',
+    'LAGAVULIN_MATRIARCH_DOMINION_POWER', 'YOU_ARE_MINE_POWER',
+    # #4285: the Knowledge Demon Dominion's Amnesia (`AmnesiaPower`, v0.113.1
+    # RVA 0xa81bf ff.; Rust `engine::dread::cards::knowledge_demon_choose`).
+    'AMNESIA_POWER',
+    # #4289: the v0.113 Fool's powers, each a v0.113.1 crate `PowerId` slot
+    # of the same stripped name (`v0113_overlays/fool.py` `POWER_FIELDS`,
+    # which cites each power's `get_Type` / `get_StackType` RVA). Until
+    # #4289 none was compared, and AIM_POWER's `power_not_projected` hid
+    # every later disagreement in the fights that carried it.
+    'AIM_POWER', 'ALL_IS_WELL_POWER', 'ARCHERY_POWER', 'CHO_BARBS_POWER',
+    'COMPOST_POWER', 'CONDUCTORS_BATON_POWER', 'COVERING_FIRE_POWER',
+    'DISLIKE_YOU_POWER', 'ECSTASY_POWER', 'ENCORE_POWER', 'ENNUI_POWER',
+    'ENSEMBLE_POWER', 'EXPLOSIVE_ARROWS_POWER', 'FREE_CARD_POWER',
+    'GOD_BYRD_POWER', 'HIDDEN_ROOTS_POWER', 'HONING_POWER', 'KI_VERSE_POWER',
+    'LOST_LUTE_POWER', 'LULLABY_POWER', 'MOTIF_POWER', 'MYTHIC_FORM_POWER',
+    'QUIETUS_POWER', 'SERRATED_ARROWS_POWER', 'SIMPLETON_POWER',
+    'SONG_PATH_POWER', 'STRETCH_POWER', 'TUNE_POWER', 'VIOLENT_CHORD_POWER',
+    'YAH_POWER',
     'ACCELERANT_POWER', 'ACCURACY_POWER', 'ADAPTABLE_POWER',
     'AFTERIMAGE_POWER', 'AGGRESSION_POWER', 'ARSENAL_POWER', 'ARTIFACT_POWER',
     'ASLEEP_POWER', 'BARRICADE_POWER', 'BEACON_OF_HOPE_POWER',
@@ -579,7 +606,7 @@ _NATIVE_PLAYER_POWER_DIRECT = frozenset({
     'GIGANTIFICATION_POWER', 'HAILSTORM_POWER', 'HAMMER_TIME_POWER',
     'HANG_POWER', 'HARD_TO_KILL_POWER', 'HELLO_WORLD_POWER',
     'HELLRAISER_POWER', 'HIBERNATE_POWER', 'HIGH_VOLTAGE_POWER',
-    'INFERNO_POWER', 'INFINITE_BLADES_POWER', 'INTANGIBLE_POWER',
+    'IMPROVEMENT_POWER', 'INFERNO_POWER', 'INFINITE_BLADES_POWER', 'INTANGIBLE_POWER',
     'ITERATION_POWER', 'JUGGERNAUT_POWER', 'JUGGLING_POWER',
     'KNOCKDOWN_POWER', 'LETHALITY_POWER', 'LIGHTNING_ROD_POWER', 'LOOP_POWER',
     'MACHINE_LEARNING_POWER', 'MASTER_PLANNER_POWER', 'MAYHEM_POWER',
@@ -687,6 +714,10 @@ NATIVE_PLAYER_POWER_PROJECTIONS = {
     # `FakeSneckoEye/<ApplyPower>d__9` RVA `0x3247cc`, IL_001d-003f) and the
     # second stacks on the first (`PowerCmd/<Apply>d__1` RVA `0x3ef988`
     # IL_0117-013b), so the native amount is the number of them owned.
+    # A dead player's Confused is removed with its other powers (Type 2), and
+    # the boundary projects `confused` false on that corpse
+    # (`boundary.rs` `player_relic_scalar_value`, #4514), so this reads 0
+    # there: the gate is the projected field, never ownership alone.
     'CONFUSED_POWER': lambda player: sum(
         relic in ('RELIC.SNECKO_EYE', 'RELIC.FAKE_SNECKO_EYE')
         for relic in player.get('relics_entering') or ()
@@ -1098,6 +1129,8 @@ class NativeChecks:
             self.owner = ('PlayCardAction card:', f" index: {action['combat_card_index']} targetid:")
         elif kind == 'NetUsePotionAction':
             self.owner = ('UsePotionAction ', f" index: {action['potion_index']} target:")
+        elif kind == 'NetDiscardPotionGameAction':
+            self.owner = ('NetDiscardPotionGameAction ', f" potion slot: {action['potion_slot_index']} in combat:")
         elif event.get('event_type') == 'HookAction':
             self.owner = (_HOOK_OWNER, f" id {event['hook_id']} owner ")
 

@@ -54,8 +54,20 @@ TABLES_BY_VERSION = {
     "v0.110.1": _HERE / "mcr_tables_v0.110.1.json",
     # A newer build's tables live beside the crate that consumes them (P2,
     # solver/VERSION_BUMP_RUNBOOK.md), still inside sim/.
-    "v0.113.0": _HERE.parents[1] / "v0.113.0" / "engine" / "data"
-                / "mcr_tables.v0.113.0.json",
+    # v0.113.0 and v0.113.1 share one ModelDb walk (modelIdHash 0x6834a6a5
+    # on both), so v0.113.0 replays decode with the v0.113.1 tables, as
+    # v0.109.0's do with v0.109.1's.
+    "v0.113.0": _HERE.parents[1] / "v0.113.1" / "engine" / "data"
+                / "mcr_tables.v0.113.1.json",
+    "v0.113.1": _HERE.parents[1] / "v0.113.1" / "engine" / "data"
+                / "mcr_tables.v0.113.1.json",
+    # v0.114.0 has its own ModelDb walk (modelIdHash 0xca7a6b67).
+    "v0.114.0": _HERE.parents[1] / "v0.114.0" / "engine" / "data"
+                / "mcr_tables.v0.114.0.json",
+    # v0.115.0 has its own ModelDb walk (modelIdHash 0x20b31905): the
+    # AbstractModelSubtypes list gains MockAfterCardDrawnPower.
+    "v0.115.0": _HERE.parents[1] / "v0.115.0" / "engine" / "data"
+                / "mcr_tables.v0.115.0.json",
 }
 
 _TABLE_CACHE = {}
@@ -440,18 +452,26 @@ class McrDecoder:
                      "potion_reward_odds_value": r.f32()},
             "relic_grab_bag": self.relic_grab_bag(),
             "extra_fields": self.extra_player_fields(),
-            "unlock_state": {
-                "unlocked_epochs": [self.epoch_id()
-                                    for _ in range(r.i(32))],
-                "encounters_seen": self.model_entry_list(),
-                "number_of_runs": r.i(16),
-            },
+            "unlock_state": self.unlock_state(),
             "discovered_cards": self.full_model_id_list(),
             "discovered_enemies": self.full_model_id_list(),
             "discovered_epochs": [self.epoch_id() for _ in range(r.i(32))],
             "discovered_potions": self.full_model_id_list(),
             "discovered_relics": self.full_model_id_list(),
         }
+        return out
+
+    def unlock_state(self):
+        r = self.r
+        out = {
+            "unlocked_epochs": [self.epoch_id() for _ in range(r.i(32))],
+            "encounters_seen": self.model_entry_list(),
+            "number_of_runs": r.i(16),
+        }
+        # v0.115.0 SerializableUnlockState::Serialize (RVA 0xd6fc) appends
+        # WongoPoints.GetValueOrDefault() as a 32-bit int (IL_006f-IL_0080).
+        if self.v >= (0, 115):
+            out["wongo_points"] = r.i(32)
         return out
 
     def extra_player_fields(self):
@@ -773,6 +793,11 @@ class McrDecoder:
             out["destination"] = self.map_coord()
         elif name == "NetPickRelicAction":
             out["relic_index"] = r.i(8) if r.boolean() else None
+            # v0.114.0 `NetPickRelicAction::Deserialize` (RVA 0x122a75)
+            # reads a trailing `ReadInt(8)` roundIndex (IL_001b-IL_0023),
+            # whether or not a relic index was present.
+            if self.v >= (0, 114):
+                out["round_index"] = r.i(8)
         elif name == "NetPlayCardAction":
             out["combat_card_index"] = r.u(16)
             out["card_id"] = self.model_entry()
@@ -883,8 +908,12 @@ class McrDecoder:
 
     def arrow_slot_state(self):
         # NetFullCombatState/ArrowSlotState::Serialize (v0.113.0): the
-        # arrowStatus as a raw int32, then destroyAfterImpaled.
+        # arrowStatus as a raw int32, then destroyAfterImpaled. v0.114.0
+        # (RVA 0x4337ef IL_0003-IL_000a) writes the int32 alone: the
+        # destroy flag and `ArrowStatus.Destroyed` are gone.
         r = self.r
+        if self.v >= (0, 114):
+            return {"arrow_status": r.i(32)}
         return {"arrow_status": r.i(32),
                 "destroy_after_impaled": r.boolean()}
 

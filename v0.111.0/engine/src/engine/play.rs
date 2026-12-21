@@ -4568,6 +4568,38 @@ pub(crate) fn record_instanced_power_created_uid(
         .ok_or(EngineRefusal::ContinuationNotModeled)
 }
 
+/// How many `after_card_played_power_order` rows `token` owes: one per live
+/// Panache or Monologue object, and one for each other live carrier. The
+/// ledger's validator and the dead player's strip (#4513) share it.
+pub(crate) fn after_card_played_token_count(
+    state: &HotState,
+    token: crate::hot::AfterCardPlayedPowerToken,
+) -> usize {
+    use crate::hot::AfterCardPlayedPowerToken as CardToken;
+    let keyed = |power: PowerId| usize::from(state.powers.value(power) > 0);
+    match token {
+        CardToken::Withering => usize::from(state.fanouts.withering_cards_left() > 0),
+        CardToken::Panache => state.fanouts.panache_instances().count(),
+        CardToken::Monologue => state.fanouts.monologue_instances().count(),
+        CardToken::Tender => usize::from(state.fanouts.tender_is_active()),
+        CardToken::VoidForm => usize::from(state.fanouts.void_form_hooks_are_registered()),
+        CardToken::Rupture => keyed(PowerId::Rupture),
+        CardToken::Afterimage => keyed(PowerId::Afterimage),
+        CardToken::Rage => keyed(PowerId::Rage),
+        CardToken::Sneaky => keyed(PowerId::Sneaky),
+        CardToken::Calamity => keyed(PowerId::Calamity),
+        CardToken::Subroutine => keyed(PowerId::Subroutine),
+        CardToken::Storm => keyed(PowerId::Storm),
+        CardToken::HauntPower => keyed(PowerId::HauntPower),
+        CardToken::DevourLife => keyed(PowerId::DevourLife),
+        CardToken::SerpentForm => keyed(PowerId::SerpentForm),
+        CardToken::PaleBlueDot => keyed(PowerId::PaleBlueDot),
+        CardToken::Smoggy => keyed(PowerId::Smoggy),
+        CardToken::BlackHole => keyed(PowerId::BlackHole),
+        CardToken::MasterPlanner => keyed(PowerId::MasterPlanner),
+    }
+}
+
 /// Authenticate the complete native ordinary AfterCardPlayed object list.
 /// Repeated Panache and Monologue rows are ordered by their shared native
 /// object UIDs; Withering and every keyed carrier remain singular.
@@ -4588,28 +4620,9 @@ pub(crate) fn after_card_played_power_order_is_exact(state: &HotState) -> bool {
         return false;
     }
     let count = |token| order.iter().filter(|entry| entry.token == token).count();
-    let keyed_live = |token: CardToken, power: PowerId| {
-        count(token) == usize::from(state.powers.value(power) > 0)
-    };
-    if count(CardToken::Withering) != usize::from(state.fanouts.withering_cards_left() > 0)
-        || count(CardToken::Panache) != state.fanouts.panache_instances().count()
-        || count(CardToken::Monologue) != state.fanouts.monologue_instances().count()
-        || !keyed_live(CardToken::Rupture, PowerId::Rupture)
-        || !keyed_live(CardToken::Afterimage, PowerId::Afterimage)
-        || !keyed_live(CardToken::Rage, PowerId::Rage)
-        || !keyed_live(CardToken::Sneaky, PowerId::Sneaky)
-        || !keyed_live(CardToken::Calamity, PowerId::Calamity)
-        || !keyed_live(CardToken::Subroutine, PowerId::Subroutine)
-        || !keyed_live(CardToken::Storm, PowerId::Storm)
-        || !keyed_live(CardToken::HauntPower, PowerId::HauntPower)
-        || !keyed_live(CardToken::DevourLife, PowerId::DevourLife)
-        || !keyed_live(CardToken::SerpentForm, PowerId::SerpentForm)
-        || !keyed_live(CardToken::PaleBlueDot, PowerId::PaleBlueDot)
-        || !keyed_live(CardToken::Smoggy, PowerId::Smoggy)
-        || !keyed_live(CardToken::BlackHole, PowerId::BlackHole)
-        || !keyed_live(CardToken::MasterPlanner, PowerId::MasterPlanner)
-        || count(CardToken::Tender) != usize::from(state.fanouts.tender_is_active())
-        || count(CardToken::VoidForm) != usize::from(state.fanouts.void_form_hooks_are_registered())
+    if CardToken::ALL
+        .into_iter()
+        .any(|token| count(token) != after_card_played_token_count(state, token))
     {
         return false;
     }
@@ -18360,6 +18373,7 @@ fn advance_top_auto_post_phase_one(
         super::native_checkpoint::observe(
             super::native_checkpoint::NativeCheckpointKind::AutoPostHookFinished,
             state,
+            catalog,
         );
         if !state.history.over {
             super::turn::finish_player_turn_after_auto_post(state, catalog, events)?;
@@ -27612,6 +27626,35 @@ mod tests {
         );
     }
 
+    /// #4513: Stampede's Howl from Beyond hits a Toadpole with 99 Thorns,
+    /// and the retaliation kills the player inside the AutoPost dispatch.
+    /// Native's `Kill` has stripped the corpse before the dispatch's
+    /// checkpoint, so the recorded boundary holds no player power. The live
+    /// state keeps its powers until the action ends.
+    #[test]
+    fn a_death_inside_auto_post_records_a_stripped_checkpoint() {
+        let (mut state, catalog, _) = stampede_live_fixture(1);
+        state.hp = 1;
+        state.powers.set(PowerId::Strength, SlotWire::Int, 4);
+        state.monsters_mut()[0]
+            .powers
+            .set(PowerId::Thorns, SlotWire::Int, 99);
+        let (_, recorded) = crate::engine::native_checkpoint::record(|| {
+            drive_until_depth(&mut state, &catalog, &mut Vec::new(), 0)
+        });
+        assert!(state.history.over);
+        assert_eq!(state.hp, 0);
+        assert_eq!(state.powers.value(PowerId::Strength), 4);
+        assert_eq!(recorded.len(), 1);
+        let (kind, checkpoint) = &recorded[0];
+        let checkpoint = checkpoint.as_ref().unwrap();
+        assert_eq!(
+            *kind,
+            crate::engine::native_checkpoint::NativeCheckpointKind::AutoPostHookFinished
+        );
+        assert!(checkpoint.powers.is_empty(), "{:?}", checkpoint.powers);
+    }
+
     #[test]
     fn auto_post_phase_exhaustion_exposes_the_hook_native_checkpoint() {
         // #3242: native writes the AutoPost GenericHookGameAction checkpoint
@@ -27629,6 +27672,7 @@ mod tests {
 
         assert_eq!(recorded.len(), 1);
         let (kind, checkpoint) = &recorded[0];
+        let checkpoint = checkpoint.as_ref().unwrap();
         assert_eq!(
             *kind,
             crate::engine::native_checkpoint::NativeCheckpointKind::AutoPostHookFinished

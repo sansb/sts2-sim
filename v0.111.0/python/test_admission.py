@@ -106,3 +106,54 @@ def test_the_registry_digest_ignores_prose_but_tracks_states(monkeypatch):
         BUNDLE_BUILD: {"state": "admitted", "evidence": "original"},
         "v0.110.1": {"state": "admitted"}})
     assert admission.registry_digest() not in (baseline, promoted)
+
+
+def test_capture_translation_keeps_full_admission_for_this_bundles_build(monkeypatch):
+    """#4287: the bundle's own build still needs `admitted`, exactly as before."""
+    assert admission.require_capture_translation(BUNDLE_BUILD) == BUNDLE_BUILD
+    monkeypatch.setattr(admission, "_registry", lambda: {
+        BUNDLE_BUILD: {"state": "pending"}})
+    with pytest.raises(NotImplementedError, match="registry state 'pending'"):
+        admission.require_capture_translation(BUNDLE_BUILD)
+
+
+def test_capture_translation_admits_a_pending_listed_build():
+    """#4287: the census is the evidence a pending build lacks, so its
+    captures translate while it is pending. v0.113.1, v0.114.0 and v0.115.0
+    are pending today."""
+    assert admission.CAPTURE_TRANSLATION_BUILDS == (
+        "v0.113.1", "v0.114.0", "v0.115.0")
+    assert admission.build_state("v0.113.1") == "pending"
+    assert admission.require_capture_translation("v0.113.1") == "v0.113.1"
+    assert admission.build_state("v0.114.0") == "pending"
+    assert admission.require_capture_translation("v0.114.0") == "v0.114.0"
+    assert admission.build_state("v0.115.0") == "pending"
+    assert admission.require_capture_translation("v0.115.0") == "v0.115.0"
+    assert admission.require_capture_translation(" v0.113.1 ") == "v0.113.1"
+    # Combat admission is untouched by the translation list.
+    with pytest.raises(NotImplementedError, match="not admitted"):
+        require_admitted("v0.113.1")
+
+
+@pytest.mark.parametrize("state", ["revoked", None])
+def test_capture_translation_refuses_a_revoked_or_absent_listed_build(monkeypatch, state):
+    rows = {BUNDLE_BUILD: {"state": "admitted"}}
+    if state is not None:
+        rows["v0.113.1"] = {"state": state}
+    monkeypatch.setattr(admission, "_registry", lambda: rows)
+    expected = "revoked" if state else "unknown"
+    with pytest.raises(NotImplementedError, match=f"registry state '{expected}'"):
+        admission.require_capture_translation("v0.113.1")
+
+
+@pytest.mark.parametrize("build", ["v0.113.0", "v0.110.1", "v0.112.0", "v0.104.0"])
+def test_capture_translation_refuses_an_unlisted_build(build):
+    """An exact enumeration: a pending sibling (v0.113.0) is not listed."""
+    with pytest.raises(NotImplementedError, match="does not translate"):
+        admission.require_capture_translation(build)
+
+
+@pytest.mark.parametrize("build", ["", "   ", None, 111])
+def test_capture_translation_has_no_default_build(build):
+    with pytest.raises(NotImplementedError, match="explicit game build"):
+        admission.require_capture_translation(build)

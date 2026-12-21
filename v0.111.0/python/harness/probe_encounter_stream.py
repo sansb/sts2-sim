@@ -40,7 +40,7 @@ import host  # noqa: E402
 from host import ALL, call, call_static, prop  # noqa: E402
 
 import System  # noqa: E402
-from System import Array, Enum, Int32, Int64, Object, String  # noqa: E402
+from System import Array, Int32, Int64, Object, String  # noqa: E402
 
 asm = host.asm
 find = X.find
@@ -110,19 +110,12 @@ def make_run(seed, ascension=10, acts=("Glory",)):
     plus RunManager.AscensionManager for the HP ranges)."""
     player = X._make_player("Ironclad")
     Player_t = find("Player")
-    RunState_t = find("RunState")
     ModelDb = asm.GetType("MegaCrit.Sts2.Core.Models.ModelDb")
-    cft = [m for m in RunState_t.GetMethods(ALL)
-           if str(m.Name) == "CreateForTest"][0]
     act_models = X.generic_list(
         find("ActModel"),
         [call_static(ModelDb, "Get", find(a)) for a in acts])
-    run = cft.Invoke(None, Array[Object]([
-        X.generic_list(Player_t, [player]),
-        act_models,
-        X.generic_list(find("ModifierModel")),
-        Enum.Parse(find("GameMode"), "Standard"),
-        Int32(int(ascension)), seed]))
+    run = host.create_for_test(X.generic_list(Player_t, [player]), act_models,
+                               X.generic_list(find("ModifierModel")), ascension, seed)
 
     RM = find("RunManager")
     rmi = call_static(RM, "get_Instance")
@@ -141,11 +134,7 @@ def make_run(seed, ascension=10, acts=("Glory",)):
     X._method(css.GetType(), "set_IsDisabled").Invoke(
         css, Array[Object]([True]))
     if prop(rmi, "AscensionManager") is None:
-        am_ctor = [c for c in find("AscensionManager").GetConstructors(ALL)
-                   if not c.IsStatic
-                   and str(c.GetParameters()[0].ParameterType.Name) == "Int32"
-                   ][0]
-        am = am_ctor.Invoke(Array[Object]([Int32(int(ascension))]))
+        am = host.ascension_manager(ascension)
         X._method(RM, "set_AscensionManager").Invoke(rmi, Array[Object]([am]))
     return run
 

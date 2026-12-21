@@ -2053,8 +2053,12 @@ fn open_from_pre_hook(
                 .into_iter()
                 .map(|(kind, checkpoint)| OpeningNativeCheckpoint {
                     kind,
-                    state: HotBoundary::try_to_canonical(&checkpoint, &catalog)
-                        .map_err(|refusal| refusal.to_string()),
+                    state: checkpoint.map_err(|refusal| refusal.to_string()).and_then(
+                        |checkpoint| {
+                            HotBoundary::try_to_canonical(&checkpoint, &catalog)
+                                .map_err(|refusal| refusal.to_string())
+                        },
+                    ),
                 })
                 .collect(),
         )

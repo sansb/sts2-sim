@@ -4405,12 +4405,11 @@ pub fn flush_hand(
                 pile: PileId::Discard,
             });
         }
-        super::relics::after_hand_flushed(catalog, state, &mut hand)?;
-        // Bookmark marks its chosen card's slot-7 bit on the snapshot (#3180).
-        // The flushed cards are the Discard tail, in hand order; commit it.
-        let discard = state.piles.get_mut(PileId::Discard).make_mut();
-        let tail = discard.len() - hand.len();
-        discard[tail..].copy_from_slice(&hand);
+        // Native `CombatManager/<FlushPlayerHand>d__140::MoveNext` (v0.111.0
+        // RVA `0x3f5db0`) invokes `Hook.AfterFlush` with an empty
+        // `cardsToRetain`; `Bookmark::AfterFlush` (`0x910c8` IL_001b) reads
+        // `retainedCards` (`arg4`), so no card is discounted and no RNG draws.
+        super::relics::after_hand_flushed(catalog, state, &mut [])?;
         // Return the emptied buffer to the still-empty Hand, so the next
         // draw fills it without growth reallocations. Capacity is invisible
         // to equality and to the projection.
@@ -4436,8 +4435,10 @@ pub fn flush_hand(
             discarded.push(card);
         }
     }
-    state.piles.set(PileId::Hand, HotPile::from_cards(retained));
-    super::relics::after_hand_flushed(catalog, state, &mut discarded)?;
+    // Native `CombatManager/<FlushPlayerHand>d__140::MoveNext` (`0x3f5db0`)
+    // moves `cardsToFlush` to Discard before calling
+    // `Hook.AfterFlush(..., cardsToFlush, cardsToRetain)`, where
+    // `Bookmark::AfterFlush` (`0x910c8` IL_001b) picks from `retainedCards`.
     let discard = state.piles.get_mut(PileId::Discard).make_mut();
     for card in discarded {
         discard.push(card);
@@ -4446,6 +4447,8 @@ pub fn flush_hand(
             pile: PileId::Discard,
         });
     }
+    super::relics::after_hand_flushed(catalog, state, &mut retained)?;
+    state.piles.set(PileId::Hand, HotPile::from_cards(retained));
     Ok(())
 }
 

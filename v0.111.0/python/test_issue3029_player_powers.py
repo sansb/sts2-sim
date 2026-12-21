@@ -63,6 +63,34 @@ def test_curious_power_is_compared_as_its_own_field():
         {"class": "amount", "power": "CURIOUS_POWER", "native": 1, "rust": 0}]
 
 
+def test_improvement_power_is_compared_as_its_own_field():
+    # #4117: Mad Science's Improvement rider applies ImprovementPower, which
+    # Rust carries as `PowerId::Improvement` (`improvement`).
+    assert replay.NATIVE_PLAYER_POWER_FIELDS["IMPROVEMENT_POWER"] == "improvement"
+    assert _rows(_state(improvement=1), _native(("IMPROVEMENT_POWER", 1))) == []
+    assert _rows(_state(), _native(("IMPROVEMENT_POWER", 1))) == [
+        {"class": "amount", "power": "IMPROVEMENT_POWER", "native": 1, "rust": 0}]
+
+
+def test_fool_powers_are_compared_as_their_own_fields():
+    # #4289: the v0.113 Fool's powers are crate `PowerId` slots of the same
+    # stripped name. AIM_POWER was `power_not_projected` before, which hid
+    # every later disagreement in a fight that carried it.
+    fields = replay.NATIVE_PLAYER_POWER_FIELDS
+    assert fields["AIM_POWER"] == "aim"
+    assert fields["SIMPLETON_POWER"] == "simpleton"
+    assert fields["CHO_BARBS_POWER"] == "cho_barbs"
+    assert _rows(_state(aim=6, simpleton=1),
+                 _native(("AIM_POWER", 6), ("SIMPLETON_POWER", 1))) == []
+    assert _rows(_state(aim=3), _native(("AIM_POWER", 6))) == [
+        {"class": "amount", "power": "AIM_POWER", "native": 6, "rust": 3}]
+    # Cho Barbs' Thorns are compared beside their wrapper.
+    assert _rows(_state(thorns=3), _native(("THORNS_POWER", 3),
+                                           ("CHO_BARBS_POWER", 3))) == [
+        {"class": "amount", "power": "CHO_BARBS_POWER", "native": 3,
+         "rust": 0}]
+
+
 def test_confused_is_compared_as_the_number_of_owned_sources():
     # #3618: Rust's `confused` mirrors owning either Snecko relic; the native
     # ConfusedPower amount is one per owned source.
@@ -80,6 +108,18 @@ def test_confused_is_compared_as_the_number_of_owned_sources():
         {"class": "amount", "power": "CONFUSED_POWER", "native": 1, "rust": 0}]
     assert _rows(one, _native()) == [
         {"class": "amount", "power": "CONFUSED_POWER", "native": 0, "rust": 1}]
+
+
+def test_a_dead_snecko_owner_is_compared_without_confused():
+    # #4514: the game's corpse holds no ConfusedPower (Type 2, removed by
+    # `RemoveAllPowersAfterDeath`), and the boundary projects the corpse
+    # without `confused` though the relic is still owned. The gate is the
+    # projected field, so the corpse agrees with the native power list.
+    corpse = _state(relics_entering=["RELIC.SNECKO_EYE"], over=True,
+                    player_hooks_deactivated=True)
+    assert _rows(corpse, _native()) == []
+    assert _rows(corpse, _native(("CONFUSED_POWER", 1))) == [
+        {"class": "amount", "power": "CONFUSED_POWER", "native": 1, "rust": 0}]
 
 
 def test_every_native_id_has_exactly_one_comparison():

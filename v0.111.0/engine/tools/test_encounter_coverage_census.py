@@ -26,7 +26,7 @@ visible from reading the census output:
 Standard library only; run directly under either interpreter:
 
     python3   sim/v0.111.0/engine/tools/test_encounter_coverage_census.py
-    python3.12 sim/v0.111.0/engine/tools/test_encounter_coverage_census.py
+    python3.15 sim/v0.111.0/engine/tools/test_encounter_coverage_census.py
 """
 
 from __future__ import annotations

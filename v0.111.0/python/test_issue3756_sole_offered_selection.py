@@ -117,6 +117,12 @@ class _PactSession:
             return {"digest": "d", "native_checkpoints": []}
         if command == "project":
             return {"state": self.state}
+        if command == "unrecorded_choice":
+            # #4281 asks the engine to read the selection from the play's
+            # checkpoint; this one shows no answer, so the sole-selection
+            # rule alone is under test here.
+            raise ValueError("Rust replay refused: no offered answer reaches "
+                             "the game's checkpoint")
         raise AssertionError(request)
 
 

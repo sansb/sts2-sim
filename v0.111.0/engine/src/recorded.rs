@@ -977,6 +977,368 @@ fn selection_answer(
     Err(NO_ANSWER.to_owned())
 }
 
+/// How many choices one paused action may open before
+/// [`unrecorded_choice_answers`] refuses to follow it further.
+const UNRECORDED_CHOICE_DEPTH: usize = 4;
+/// Answers [`unrecorded_choice_answers`] may apply for one paused action.
+const UNRECORDED_CHOICE_BUDGET: usize = 4096;
+/// Whole-line retries [`recorded_line_with`] spends on interchangeable
+/// answers to unrecorded choices.
+const UNRECORDED_CHOICE_RETRIES: usize = 64;
+/// The HP a relic pet (Byrdpip, Paels Legion) holds for the whole fight
+/// (`RELIC_PET_HP` in `tools/eval_suite.py`, which cites the IL).
+const RELIC_PET_HP: i64 = 9999;
+
+fn pending_open(state: &Value) -> bool {
+    state["player"]["pending"][0].is_string()
+}
+
+/// Whether an engine state shows what a native completed-action checkpoint
+/// shows: the visible half of `rust_replay.check_native_snapshot` (the
+/// player's HP, max HP, block, energy and turn; each living monster's HP, max
+/// HP and block, in order; every pile's cards by id and upgrade, in order),
+/// plus each card's enchantment. The RNG rows, gold, stars, potions and orbs
+/// that the census compares afterwards are not read here, and neither is a
+/// monster's kind.
+///
+/// A player's pet is a native creature with a `monster_id` and no engine
+/// monster, so it is compared apart and left out of the monster list, as
+/// `check_native_checkpoint` in `tools/eval_suite.py` does (the IL for each
+/// is cited there): Osty against the player's `ally` slot, `["OSTY", hp,
+/// max_hp]` while it lives and absent otherwise, and a relic pet against the
+/// state its monster model fixes, 9999 of 9999 HP and no Block.
+///
+/// The enchantment is read because two copies of a card that differ only by
+/// it are different answers to a choice. A native `CLONE` on a card the
+/// engine carries no enchantment for is equal: the canonical entry drops that
+/// marker (`_same_card` in `tools/eval_suite.py`, #3329).
+fn reaches_checkpoint(state: &Value, native: &Value) -> bool {
+    let empty = Vec::new();
+    let creatures = native["creatures"].as_array().unwrap_or(&empty);
+    let players = native["players"].as_array().unwrap_or(&empty);
+    let heroes: Vec<&Value> = creatures
+        .iter()
+        .filter(|c| !c["player_id"].is_null())
+        .collect();
+    let ([player], [hero]) = (players.as_slice(), heroes.as_slice()) else {
+        return false;
+    };
+    let field = |key: &str, default: i64| state["player"][key].as_i64().unwrap_or(default);
+    let resources = [
+        (field("hp", 0), &hero["current_hp"]),
+        (field("max_hp", 0), &hero["max_hp"]),
+        (field("block", 0), &hero["block"]),
+        (field("energy", 3), &player["energy"]),
+        (field("turn", 1), &player["turn_number"]),
+    ];
+    if resources
+        .iter()
+        .any(|(engine, native)| native.as_i64() != Some(*engine))
+    {
+        return false;
+    }
+    let number = |value: &Value| value.as_i64().unwrap_or(0);
+    fn pet(creature: &Value) -> Option<&str> {
+        creature["monster_id"]
+            .as_str()
+            .filter(|id| PLAYER_PETS.contains(id))
+    }
+    let mut osty = 0;
+    for creature in creatures {
+        let hp = number(&creature["current_hp"]);
+        let shown = match pet(creature) {
+            Some("OSTY") => {
+                osty += 1;
+                let expected = if hp > 0 {
+                    serde_json::json!(["OSTY", hp, number(&creature["max_hp"])])
+                } else {
+                    Value::Null
+                };
+                osty == 1 && state["player"]["ally"] == expected
+            }
+            Some(_) => {
+                [hp, number(&creature["max_hp"]), number(&creature["block"])]
+                    == [RELIC_PET_HP, RELIC_PET_HP, 0]
+            }
+            None => true,
+        };
+        if !shown {
+            return false;
+        }
+    }
+    let engine_monsters: Vec<[i64; 3]> = state["monsters"]
+        .as_array()
+        .unwrap_or(&empty)
+        .iter()
+        .filter(|m| number(&m["hp"]) > 0)
+        .map(|m| [number(&m["hp"]), number(&m["max_hp"]), number(&m["block"])])
+        .collect();
+    let native_monsters: Vec<[i64; 3]> = creatures
+        .iter()
+        .filter(|c| !c["monster_id"].is_null() && pet(c).is_none())
+        .filter(|c| number(&c["current_hp"]) > 0)
+        .map(|c| {
+            [
+                number(&c["current_hp"]),
+                number(&c["max_hp"]),
+                number(&c["block"]),
+            ]
+        })
+        .collect();
+    if engine_monsters != native_monsters {
+        return false;
+    }
+    let same_enchantment = |card: &Value, recorded: &Value| match card["enchantment"].as_array() {
+        Some(own) => {
+            // The engine spells a once-per-combat enchantment that has fired
+            // as `GLAM_USED`, `SOWN_USED` or `SWIFT_USED` (`boundary.rs`);
+            // the game's card keeps the enchantment's own id.
+            let id = own.first().and_then(Value::as_str);
+            id.map(|id| id.strip_suffix("_USED").unwrap_or(id)) == recorded["id"].as_str()
+                && recorded["id"].is_string()
+                && own.get(1).and_then(Value::as_i64) == recorded["level"].as_i64()
+        }
+        None => recorded.is_null() || recorded["id"] == "CLONE",
+    };
+    player["piles"]
+        .as_array()
+        .unwrap_or(&empty)
+        .iter()
+        .all(|pile| {
+            let name = pile["pile_type"].as_str().unwrap_or("").to_lowercase();
+            let held = cards_of(state, &name);
+            let recorded = pile["cards"].as_array().unwrap_or(&empty);
+            held.len() == recorded.len()
+                && held.iter().zip(recorded).all(|(card, row)| {
+                    card["id"].as_str() == row["card"]["id"].as_str()
+                        && card["id"].is_string()
+                        && number(&card["upgrade"]) == number(&row["card"]["upgrade_level"])
+                        && same_enchantment(card, &row["card"]["enchantment"])
+                })
+        })
+}
+
+/// [`reaches_checkpoint`] for an engine state, for a caller outside this
+/// module (`diff-serve`'s `reaches_checkpoint`, which the census asks so that
+/// it and [`recorded_line_with`] judge an attempt alike).
+///
+/// # Errors
+///
+/// The boundary's detail when the state does not project.
+pub fn state_reaches_checkpoint(
+    state: &HotState,
+    catalog: &Catalog,
+    native: &Value,
+) -> Result<bool, String> {
+    let document = HotBoundary::try_to_canonical(state, catalog).map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
+    Ok(reaches_checkpoint(&value, native))
+}
+
+/// A projected state with every card's and monster's `uid` removed: two
+/// states equal under it differ at most in which of several identical
+/// physical cards is where.
+fn without_uids(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(key, _)| key.as_str() != "uid")
+                .map(|(key, value)| (key.clone(), without_uids(value)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(without_uids).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The answers to an open choice that the capture did not record, read from
+/// the checkpoint the paused action wrote when it finished.
+///
+/// A capture normally holds a `PlayerChoice` for every choice the player
+/// answered, then the `ResumeAction` of the action that asked. A fight played
+/// through a card selector pushed over the game's screens holds only the
+/// resume: a mod that installs its own `CardSelectCmd` local selector answers
+/// every combat choice that way, and run QYN1AG63MSA2, played by one, records
+/// 67 resumes and no choice (#4281). This is measured from captures, not read
+/// from IL: vanilla v0.111.0 captures in the corpus hold one `PlayerChoice`
+/// per such resume.
+///
+/// The answer is still in the file. The action that asked writes one
+/// `finished action execution` checksum when it finishes
+/// (`RunManager::SendPostActionChecksum`, cited on
+/// [`inputs_cancelled_at_combat_end`]), and that checksum carries every pile.
+/// So each offered `select` is applied to a copy of `state`, following any
+/// further choice the same action opens, and an answer is kept when the state
+/// the action finishes in is the checkpoint's ([`reaches_checkpoint`]).
+///
+/// With `play`, the choice is the one a card play carries in its own wire
+/// (Burning Pact's card to exhaust), `state` is the state before the play,
+/// and the answers are that play with each other Hand card selected.
+///
+/// Returns the first answer of every sequence that reaches the checkpoint, in
+/// the order `legal` offers them. More than one is returned only when the
+/// finished states are equal apart from card uids, which is two identical
+/// physical cards; which of them it was is the caller's to settle against the
+/// rest of the line. No new native semantics: every transition is the
+/// engine's existing one.
+///
+/// # Errors
+///
+/// A detail naming why no answer is given: none reaches the checkpoint, two
+/// that can be told apart do, an offered answer does not apply, or the search
+/// is over its depth or budget.
+pub fn unrecorded_choice_answers(
+    state: &HotState,
+    catalog: &Catalog,
+    native: &Value,
+    play: Option<&ExactSolveActionV1>,
+    max_selection_answers: Option<usize>,
+) -> Result<Vec<ExactSolveActionV1>, String> {
+    struct Search<'a> {
+        catalog: &'a Catalog,
+        native: &'a Value,
+        limit: Option<usize>,
+        spent: usize,
+        found: Vec<(ExactSolveActionV1, Value)>,
+    }
+    fn walk(
+        search: &mut Search<'_>,
+        state: &HotState,
+        offered: Vec<ExactSolveActionV1>,
+        depth: usize,
+        first: Option<&ExactSolveActionV1>,
+    ) -> Result<(), String> {
+        if let Some(limit) = search.limit.filter(|limit| offered.len() > *limit) {
+            return Err(format!(
+                "{OVER_BUDGET}: {} answers offered, {limit} allowed",
+                offered.len()
+            ));
+        }
+        for wire in offered {
+            search.spent += 1;
+            if search.spent > UNRECORDED_CHOICE_BUDGET {
+                return Err(format!(
+                    "{OVER_BUDGET}: an unrecorded choice needs more than \
+                     {UNRECORDED_CHOICE_BUDGET} answers applied"
+                ));
+            }
+            // An offered answer the engine cannot apply or project may be
+            // the one that was taken, so the choice is not read past it.
+            let unapplied = |detail: String| format!("an offered answer does not apply: {detail}");
+            let action = Action::try_from(wire.clone()).map_err(unapplied)?;
+            let next = engine::apply_action(state, search.catalog, &action)
+                .map(|transition| transition.state)
+                .map_err(|error| unapplied(error.to_string()))?;
+            let document = HotBoundary::try_to_canonical(&next, search.catalog)
+                .map_err(|error| unapplied(error.to_string()))?;
+            let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
+            let first = first.unwrap_or(&wire);
+            if pending_open(&value) {
+                if depth + 1 >= UNRECORDED_CHOICE_DEPTH {
+                    return Err(
+                        "an unrecorded choice opens more choices than are followed".to_owned()
+                    );
+                }
+                let selects = selects_offered(&next, search.catalog);
+                walk(search, &next, selects, depth + 1, Some(first))?;
+            } else if reaches_checkpoint(&value, search.native) {
+                search.found.push((first.clone(), without_uids(&value)));
+            }
+        }
+        Ok(())
+    }
+    fn selects_offered(state: &HotState, catalog: &Catalog) -> Vec<ExactSolveActionV1> {
+        engine::legal_actions(state, catalog)
+            .into_iter()
+            .filter(|action| matches!(action, Action::Select { .. }))
+            .map(Into::into)
+            .collect()
+    }
+    let offered = match play {
+        // The play's own selection (Burning Pact): every other Hand card, by
+        // its physical uid, which `apply` accepts whether or not `legal`
+        // offers that copy (`play_is_offered`).
+        Some(ExactSolveActionV1::Play { uid, target, .. }) => {
+            let document =
+                HotBoundary::try_to_canonical(state, catalog).map_err(|e| e.to_string())?;
+            let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
+            cards_of(&value, "hand")
+                .iter()
+                .filter_map(uid_of)
+                .filter(|held| held != uid)
+                .map(|held| ExactSolveActionV1::Play {
+                    uid: *uid,
+                    target: *target,
+                    selection: Some(held),
+                })
+                .collect()
+        }
+        Some(_) => return Err("only a card play carries its own selection".to_owned()),
+        None => selects_offered(state, catalog),
+    };
+    let mut search = Search {
+        catalog,
+        native,
+        limit: max_selection_answers,
+        spent: 0,
+        found: Vec::new(),
+    };
+    walk(&mut search, state, offered, 0, None)?;
+    let found = search.found;
+    let Some((_, finished)) = found.first() else {
+        return Err("no offered answer reaches the game's checkpoint".to_owned());
+    };
+    if found.iter().any(|(_, other)| other != finished) {
+        return Err("answers that can be told apart reach the game's checkpoint alike".to_owned());
+    }
+    let mut answers: Vec<ExactSolveActionV1> = Vec::new();
+    for (answer, _) in found {
+        if !answers.contains(&answer) {
+            answers.push(answer);
+        }
+    }
+    Ok(answers)
+}
+
+/// The plays and potions among `actions`: each wrote one completed-action
+/// checkpoint ([`inputs_cancelled_at_combat_end`]).
+fn completed_inputs(actions: &[ExactSolveActionV1]) -> usize {
+    actions
+        .iter()
+        .filter(|action| {
+            matches!(
+                action,
+                ExactSolveActionV1::Play { .. } | ExactSolveActionV1::Potion { .. }
+            )
+        })
+        .count()
+}
+
+/// The `finished action execution` checkpoint of the play or potion the
+/// engine is paused inside: the `applied`-th such checksum, by the count
+/// [`inputs_cancelled_at_combat_end`] rests on, and only when its context
+/// names the recorded input (`rust_replay.NativeChecks.start`).
+fn paused_action_checkpoint<'a>(
+    replay: &'a Value,
+    applied: usize,
+    owner: &(&'static str, String),
+) -> Option<&'a Value> {
+    let checkpoint = replay["checksums"]
+        .as_array()?
+        .iter()
+        .filter(|checksum| {
+            checksum["context"].as_str().is_some_and(|context| {
+                context.starts_with("finished action execution PlayCardAction ")
+                    || context.starts_with("finished action execution UsePotionAction ")
+            })
+        })
+        .nth(applied.checked_sub(1)?)?;
+    let context = checkpoint["context"].as_str()?;
+    (context.contains(owner.0) && context.contains(&owner.1))
+        .then(|| &checkpoint["full_state"])
+        .filter(|state| state.is_object())
+}
+
 /// Resolve every recorded input of `replay` (a decoded `.mcr`) to an engine
 /// action from `entry` and apply it, in order.
 ///
@@ -1001,6 +1363,104 @@ pub fn recorded_line_with(
     entry: &CanonicalStateV2,
     replay: &Value,
     options: &RecordedOptions,
+) -> Result<RecordedLine, LineDiverged> {
+    settle_interchangeable(|forced, ties, off_checkpoint| {
+        resolve_line(entry, replay, options, forced, ties, off_checkpoint)
+    })
+}
+
+/// Run `attempt` until one settles which of several identical cards each
+/// unrecorded choice took.
+///
+/// `forced[k]` is which interchangeable answer the k-th unrecorded choice
+/// takes ([`unrecorded_choice_answers`]); an attempt reports how many each
+/// one had in `ties`. The first of them is taken until the line diverges
+/// after it; then the last choice with another answer left takes its next
+/// one, depth first. Identical cards differ only in which recorded card index
+/// names them, so a wrong one shows as a later input that cannot be resolved,
+/// or as a later play that finishes in a state its checkpoint does not show
+/// (the engine orders some piles by uid; eval fixture sweep, 2026-11-16),
+/// which an attempt reports as the step and turn in `off_checkpoint`. An
+/// attempt is the line when neither happens.
+///
+/// When no attempt is, and none had a choice between identical cards, the one
+/// attempt's own divergence stands. Otherwise nothing says which card was
+/// taken, and the line is refused as `unrecorded_choice`, naming how the
+/// first attempt failed and whether the retries ran out before every
+/// combination was tried. No attempt known to be off a checkpoint is returned.
+fn settle_interchangeable<T>(
+    mut attempt: impl FnMut(
+        &[usize],
+        &mut Vec<usize>,
+        &mut Option<(usize, i64)>,
+    ) -> Result<T, LineDiverged>,
+) -> Result<T, LineDiverged> {
+    let mut forced: Vec<usize> = Vec::new();
+    let mut first: Option<LineDiverged> = None;
+    let mut alternatives = false;
+    let mut tried = 0;
+    let mut untried = true;
+    while tried <= UNRECORDED_CHOICE_RETRIES {
+        tried += 1;
+        let mut ties = Vec::new();
+        let mut off_checkpoint = None;
+        let result = attempt(&forced, &mut ties, &mut off_checkpoint);
+        alternatives |= ties.iter().any(|&n| n > 1);
+        let failed = match (result, off_checkpoint) {
+            (Ok(line), None) => return Ok(line),
+            (Ok(_), Some((step, turn))) => LineDiverged {
+                check: "checkpoint",
+                detail: "a later play finished in a state its checkpoint does not show".to_owned(),
+                step,
+                turn,
+            },
+            (Err(error), _) => error,
+        };
+        first.get_or_insert(failed);
+        let taken = |at: usize| forced.get(at).copied().unwrap_or(0);
+        let Some(at) = (0..ties.len()).rev().find(|&at| taken(at) + 1 < ties[at]) else {
+            untried = false;
+            break;
+        };
+        let mut next: Vec<usize> = (0..at).map(taken).collect();
+        next.push(taken(at) + 1);
+        forced = next;
+    }
+    let first = first.expect("at least one attempt ran");
+    if !alternatives {
+        return Err(first);
+    }
+    let tried_all = if untried {
+        format!("the first {tried} ways to take them were tried and more remain")
+    } else {
+        format!("all {tried} ways to take them were tried")
+    };
+    Err(LineDiverged {
+        check: "unrecorded_choice",
+        detail: format!(
+            "an unrecorded choice was among identical cards and {tried_all}; the first: {}: {}",
+            first.check, first.detail
+        )
+        .chars()
+        .take(220)
+        .collect(),
+        step: first.step,
+        turn: first.turn,
+    })
+}
+
+/// One attempt at the line, under `forced` (see [`recorded_line_with`]).
+/// `ties` receives, per unrecorded choice met, how many interchangeable
+/// answers it had. `off_checkpoint` is set to the step and turn at which,
+/// after one that had several, a play or potion first finished in a state its
+/// checkpoint does not show.
+fn resolve_line(
+    entry: &CanonicalStateV2,
+    replay: &Value,
+    options: &RecordedOptions,
+    forced: &[usize],
+    ties: &mut Vec<usize>,
+    off_checkpoint: &mut Option<(usize, i64)>,
 ) -> Result<RecordedLine, LineDiverged> {
     let root = serde_json::to_value(entry).expect("canonical state serializes");
     let diverged_at = |check: &'static str, detail: String, step: usize, turn: i64| LineDiverged {
@@ -1046,6 +1506,9 @@ pub fn recorded_line_with(
     // answered (`input_behind_open_choice`).
     let mut queued: Vec<(usize, &Value)> = Vec::new();
     let mut todo: VecDeque<(usize, &Value)> = events.iter().enumerate().collect();
+    // The play or potion the engine is paused inside, as the two parts of its
+    // completed-action checkpoint's context ([`paused_action_checkpoint`]).
+    let mut owner: Option<(&'static str, String)> = None;
     while let Some((index, event)) = todo.pop_front() {
         if consumed.contains(&index) {
             continue;
@@ -1117,6 +1580,10 @@ pub fn recorded_line_with(
                         format!("recorded card identity mismatch at input {index}"),
                     ));
                 }
+                owner = Some((
+                    "PlayCardAction card:",
+                    format!(" index: {} targetid:", action["combat_card_index"]),
+                ));
                 ExactSolveActionV1::Play {
                     uid,
                     target,
@@ -1132,6 +1599,7 @@ pub fn recorded_line_with(
                         format!("{kind} is not legal at input {index}"),
                     ));
                 };
+                owner = Some(("UsePotionAction ", format!(" index: {slot} target:")));
                 ExactSolveActionV1::Potion { slot, target }
             };
             let legal = line.legal();
@@ -1176,6 +1644,37 @@ pub fn recorded_line_with(
                     if let Some(sole) = sole_offered_selection(&before, &legal, &wire) {
                         wire = sole;
                         offered = true;
+                    } else if following
+                        .is_some_and(|(_, next)| next["event_type"] == "ResumeAction")
+                    {
+                        // The play's own selection was answered and not
+                        // recorded ([`unrecorded_choice_answers`]). A play
+                        // with no such answer stays `not_legal` below.
+                        let answers = owner
+                            .as_ref()
+                            .and_then(|paused| {
+                                paused_action_checkpoint(
+                                    replay,
+                                    completed_inputs(&actions) + 1,
+                                    paused,
+                                )
+                            })
+                            .and_then(|native| {
+                                unrecorded_choice_answers(
+                                    &line.state,
+                                    &line.catalog,
+                                    native,
+                                    Some(&wire),
+                                    options.max_selection_answers,
+                                )
+                                .ok()
+                            });
+                        let taken = forced.get(ties.len()).copied().unwrap_or(0);
+                        if let Some(answer) = answers.as_ref().and_then(|a| a.get(taken)) {
+                            ties.push(answers.as_ref().map_or(0, Vec::len));
+                            wire = answer.clone();
+                            offered = true;
+                        }
                     }
                 }
             }
@@ -1204,6 +1703,47 @@ pub fn recorded_line_with(
         } else if event_type == "PlayerChoice" {
             selection(&line, &before, &event["result"], &deck, options)
                 .map_err(|(check, detail)| diverged(check, detail))?
+        } else if let Some(paused) = owner.as_ref().filter(|_| {
+            // The paused action resumed and the capture holds no answer to
+            // its open choice before the next input.
+            event_type == "ResumeAction"
+                && pending_open(&before)
+                && !todo
+                    .iter()
+                    .take_while(|(_, next)| next["event_type"] != "GameAction")
+                    .any(|(_, next)| next["event_type"] == "PlayerChoice")
+        }) {
+            let applied = completed_inputs(&actions);
+            let Some(native) = paused_action_checkpoint(replay, applied, paused) else {
+                return Err(diverged(
+                    "unrecorded_choice",
+                    format!("no checkpoint for the action paused at input {index}"),
+                ));
+            };
+            let answers = unrecorded_choice_answers(
+                &line.state,
+                &line.catalog,
+                native,
+                None,
+                options.max_selection_answers,
+            )
+            .map_err(|detail| {
+                let check = if detail.starts_with(OVER_BUDGET) {
+                    "selection_budget"
+                } else {
+                    "unrecorded_choice"
+                };
+                diverged(check, format!("{detail} at input {index}"))
+            })?;
+            let taken = forced.get(ties.len()).copied().unwrap_or(0);
+            ties.push(answers.len());
+            let Some(answer) = answers.get(taken) else {
+                return Err(diverged(
+                    "unrecorded_choice",
+                    format!("no such answer at input {index}"),
+                ));
+            };
+            answer.clone()
         } else if matches!(event_type, "HookAction" | "ResumeAction")
             || kind == "NetReadyToBeginEnemyTurnAction"
         {
@@ -1227,6 +1767,16 @@ pub fn recorded_line_with(
         before = value;
         actions.push(wire);
         digests.push(document.differential_digest());
+        // The owner is cleared whenever its action has finished; its
+        // checkpoint is read only after an answer that had alternatives.
+        if !pending_open(&before)
+            && let Some(finished) = owner.take().filter(|_| ties.iter().any(|&n| n > 1))
+        {
+            let native = paused_action_checkpoint(replay, completed_inputs(&actions), &finished);
+            if native.is_some_and(|native| !reaches_checkpoint(&before, native)) {
+                off_checkpoint.get_or_insert((actions.len(), turn_of(&before)));
+            }
+        }
         if !queued.is_empty() {
             // The choice the inputs waited behind has just been answered.
             if before["player"]["pending"][0].is_string() {
@@ -1644,6 +2194,284 @@ mod combat_deck_tests {
     //! from, which is the saved deck after a Dowsing's room-entry transform.
     //! Synthetic decks; the Python rule is `mcr_native.combat_deck`.
     use super::*;
+
+    fn checkpoint(hand: Value) -> Value {
+        json!({
+            "creatures": [
+                {"player_id": 7, "monster_id": null, "current_hp": 40, "max_hp": 80, "block": 5},
+                {"player_id": null, "monster_id": "QUEEN", "current_hp": 100, "max_hp": 400, "block": 0},
+                {"player_id": null, "monster_id": "TORCH_HEAD_AMALGAM", "current_hp": 0, "max_hp": 200, "block": 0},
+            ],
+            "players": [{"energy": 2, "turn_number": 3, "piles": [
+                {"pile_type": "Hand", "cards": hand},
+                {"pile_type": "Exhaust", "cards": []},
+            ]}],
+        })
+    }
+
+    fn native_card(id: &str, upgrade: i64, enchantment: Value) -> Value {
+        json!({"card": {"id": id, "upgrade_level": upgrade, "enchantment": enchantment}})
+    }
+
+    fn shown(hand: Value) -> Value {
+        json!({
+            "player": {"hp": 40, "max_hp": 80, "block": 5, "energy": 2, "turn": 3},
+            "monsters": [
+                {"kind": "QUEEN", "hp": 100, "max_hp": 400},
+                {"kind": "TORCH_HEAD_AMALGAM", "hp": 0, "max_hp": 200},
+            ],
+            "piles": {"hand": hand},
+        })
+    }
+
+    #[test]
+    fn a_state_reaches_the_checkpoint_it_shows() {
+        let native = checkpoint(json!([
+            native_card("HEADBUTT", 1, json!({"id": "GLAM", "level": 1})),
+            native_card("STRIKE_IRONCLAD", 0, Value::Null),
+            native_card("MIND_BLAST", 0, json!({"id": "CLONE", "level": 1})),
+        ]));
+        // A spent Glam is the game's GLAM, a CLONE the engine does not carry
+        // is no enchantment, and a dead monster is not compared.
+        let state = shown(json!([
+            {"id": "HEADBUTT", "uid": 4, "upgrade": 1, "enchantment": ["GLAM_USED", 1]},
+            {"id": "STRIKE_IRONCLAD", "uid": 9},
+            {"id": "MIND_BLAST", "uid": 2},
+        ]));
+        assert!(reaches_checkpoint(&state, &native));
+    }
+
+    #[test]
+    fn a_state_that_shows_anything_else_does_not() {
+        let native = checkpoint(json!([
+            native_card("HEADBUTT", 1, json!({"id": "GLAM", "level": 1})),
+            native_card("STRIKE_IRONCLAD", 0, Value::Null),
+        ]));
+        let hand = json!([
+            {"id": "HEADBUTT", "uid": 4, "upgrade": 1, "enchantment": ["GLAM", 1]},
+            {"id": "STRIKE_IRONCLAD", "uid": 9},
+        ]);
+        assert!(reaches_checkpoint(&shown(hand.clone()), &native));
+        let with = |edit: &dyn Fn(&mut Value)| {
+            let mut state = shown(hand.clone());
+            edit(&mut state);
+            reaches_checkpoint(&state, &native)
+        };
+        // The player's resources, each living monster, and every pile's
+        // cards by position, upgrade and enchantment.
+        assert!(!with(&|state| state["player"]["block"] = json!(6)));
+        assert!(!with(&|state| state["player"]["energy"] = json!(1)));
+        assert!(!with(&|state| state["monsters"][0]["hp"] = json!(99)));
+        assert!(!with(&|state| state["monsters"][1]["hp"] = json!(1)));
+        assert!(!with(&|state| {
+            state["piles"]["hand"].as_array_mut().unwrap().reverse();
+        }));
+        assert!(!with(
+            &|state| state["piles"]["hand"][1]["upgrade"] = json!(1)
+        ));
+        assert!(!with(
+            &|state| state["piles"]["hand"][0]["enchantment"] = json!(["GLAM", 2])
+        ));
+        assert!(!with(&|state| {
+            state["piles"]["hand"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("enchantment");
+        }));
+        assert!(!with(
+            &|state| state["piles"]["hand"][1]["enchantment"] = json!(["GLAM", 1])
+        ));
+        assert!(!with(
+            &|state| state["piles"]["exhaust"] = json!([{"id": "BRAND", "uid": 1}])
+        ));
+        // A checkpoint that is not one player's is not read.
+        let mut two = native.clone();
+        let extra = two["players"][0].clone();
+        two["players"].as_array_mut().unwrap().push(extra);
+        assert!(!reaches_checkpoint(&shown(hand), &two));
+    }
+
+    #[test]
+    fn uids_are_all_that_without_uids_removes() {
+        let a =
+            json!({"piles": {"hand": [{"id": "STRIKE", "uid": 3}, {"id": "DEFEND", "uid": 4}]}});
+        let b =
+            json!({"piles": {"hand": [{"id": "STRIKE", "uid": 8}, {"id": "DEFEND", "uid": 4}]}});
+        let c =
+            json!({"piles": {"hand": [{"id": "DEFEND", "uid": 3}, {"id": "STRIKE", "uid": 4}]}});
+        assert_eq!(without_uids(&a), without_uids(&b));
+        assert_ne!(without_uids(&a), without_uids(&c));
+    }
+
+    #[test]
+    fn a_pet_is_compared_apart_and_is_not_a_monster() {
+        let hand = json!([{"id": "STRIKE_IRONCLAD", "uid": 9}]);
+        let with_pet = |pet: Value| {
+            let mut native = checkpoint(json!([native_card("STRIKE_IRONCLAD", 0, Value::Null)]));
+            native["creatures"].as_array_mut().unwrap().push(pet);
+            native
+        };
+        let creature = |id: &str, hp: i64, max_hp: i64, block: i64| {
+            json!({"player_id": null, "monster_id": id, "current_hp": hp,
+                   "max_hp": max_hp, "block": block})
+        };
+        // A relic pet in the state its monster model fixes, and no other.
+        for id in ["BYRDPIP", "PAELS_LEGION"] {
+            let fixed = with_pet(creature(id, 9999, 9999, 0));
+            assert!(reaches_checkpoint(&shown(hand.clone()), &fixed));
+            for moved in [creature(id, 9998, 9999, 0), creature(id, 9999, 9999, 3)] {
+                assert!(!reaches_checkpoint(&shown(hand.clone()), &with_pet(moved)));
+            }
+        }
+        // Osty is the player's `ally` slot while it lives, and no slot after.
+        let allied = |ally: Value| {
+            let mut state = shown(hand.clone());
+            state["player"]["ally"] = ally;
+            state
+        };
+        let living = with_pet(creature("OSTY", 12, 20, 4));
+        assert!(reaches_checkpoint(
+            &allied(json!(["OSTY", 12, 20])),
+            &living
+        ));
+        assert!(!reaches_checkpoint(
+            &allied(json!(["OSTY", 11, 20])),
+            &living
+        ));
+        assert!(!reaches_checkpoint(&shown(hand.clone()), &living));
+        let dead = with_pet(creature("OSTY", 0, 20, 0));
+        assert!(reaches_checkpoint(&shown(hand.clone()), &dead));
+        assert!(!reaches_checkpoint(&allied(json!(["OSTY", 12, 20])), &dead));
+        // Two Ostys are not a state the document can show.
+        let mut two = living.clone();
+        let again = creature("OSTY", 12, 20, 4);
+        two["creatures"].as_array_mut().unwrap().push(again);
+        assert!(!reaches_checkpoint(&allied(json!(["OSTY", 12, 20])), &two));
+    }
+
+    /// A scripted attempt: `outcome(forced)` is `Ok(off)` or the check an
+    /// attempt diverges with; `ties` is what every attempt reports.
+    fn settle(
+        ties: &[usize],
+        outcome: impl Fn(&[usize]) -> Result<bool, &'static str>,
+    ) -> (Result<Vec<usize>, LineDiverged>, usize) {
+        let mut attempts = 0;
+        let result = settle_interchangeable(|forced, seen, off_checkpoint| {
+            attempts += 1;
+            seen.extend_from_slice(ties);
+            match outcome(forced) {
+                Ok(off) => {
+                    *off_checkpoint = off.then_some((7, 2));
+                    Ok(forced.to_vec())
+                }
+                Err(check) => Err(LineDiverged {
+                    check,
+                    detail: "scripted".to_owned(),
+                    step: 3,
+                    turn: 1,
+                }),
+            }
+        });
+        (result, attempts)
+    }
+
+    #[test]
+    fn identical_cards_are_tried_depth_first_until_an_attempt_is_clean() {
+        // Two choices of two and three identical cards: the last one moves
+        // first, and the attempt that neither diverges nor leaves a
+        // checkpoint is the line.
+        let order = std::cell::RefCell::new(Vec::new());
+        let (result, attempts) = settle(&[2, 3], |forced| {
+            order.borrow_mut().push(forced.to_vec());
+            match forced {
+                [1, 1] => Ok(false),
+                [0, 2] => Ok(true),
+                _ => Err("card_identity"),
+            }
+        });
+        assert_eq!(result.unwrap(), vec![1, 1]);
+        assert_eq!(attempts, 5);
+        assert_eq!(
+            *order.borrow(),
+            [vec![], vec![0, 1], vec![0, 2], vec![1], vec![1, 1]]
+        );
+    }
+
+    #[test]
+    fn no_clean_attempt_among_identical_cards_is_refused_by_name() {
+        // An attempt that resolved every input and left a checkpoint is not
+        // the line, whether the other diverged or left one too.
+        for other in [Ok(true), Err("not_legal")] {
+            let (result, attempts) = settle(&[2], |forced| match forced {
+                [] => Ok(true),
+                _ => other,
+            });
+            let diverged = result.unwrap_err();
+            assert_eq!(attempts, 2);
+            assert_eq!(
+                (diverged.check, diverged.step, diverged.turn),
+                ("unrecorded_choice", 7, 2)
+            );
+            assert!(diverged.detail.contains("all 2 ways"), "{diverged:?}");
+            assert!(
+                diverged.detail.contains("the first: checkpoint"),
+                "{diverged:?}"
+            );
+        }
+        // Every attempt diverging names the first inside the refusal.
+        let (result, _) = settle(&[2], |_| Err("card_identity"));
+        let diverged = result.unwrap_err();
+        assert_eq!((diverged.check, diverged.step), ("unrecorded_choice", 3));
+        assert!(
+            diverged
+                .detail
+                .contains("the first: card_identity: scripted"),
+            "{diverged:?}"
+        );
+        // The retries are bounded, and running out of them is said.
+        let (result, attempts) = settle(&[70], |_| Err("card_identity"));
+        assert_eq!(attempts, UNRECORDED_CHOICE_RETRIES + 1);
+        assert!(result.unwrap_err().detail.contains("more remain"));
+    }
+
+    #[test]
+    fn a_line_with_no_identical_cards_is_one_attempt() {
+        for ties in [&[][..], &[1, 1][..]] {
+            let (result, attempts) = settle(ties, |_| Err("not_legal"));
+            assert_eq!((result.unwrap_err().check, attempts), ("not_legal", 1));
+            let (result, attempts) = settle(ties, |_| Ok(false));
+            assert_eq!((result.unwrap(), attempts), (vec![], 1));
+        }
+    }
+
+    #[test]
+    fn the_paused_action_checkpoint_is_the_nth_completed_input_and_names_it() {
+        let replay = json!({"checksums": [
+            {"context": "After player turn start", "full_state": {"n": 0}},
+            {"context": "finished action execution PlayCardAction card: CARD.BASH (1) index: 4 targetid: 1",
+             "full_state": {"n": 1}},
+            {"context": "finished action execution GenericHookGameAction id 2 owner x", "full_state": {"n": 9}},
+            {"context": "finished action execution UsePotionAction potion: P index: 1 target: 0",
+             "full_state": {"n": 2}},
+            {"context": "finished action execution PlayCardAction card: CARD.BRAND (2) index: 21 targetid: 0"},
+        ]});
+        let play = |index: u32| ("PlayCardAction card:", format!(" index: {index} targetid:"));
+        let potion = ("UsePotionAction ", " index: 1 target:".to_owned());
+        assert_eq!(
+            paused_action_checkpoint(&replay, 1, &play(4)),
+            Some(&json!({"n": 1}))
+        );
+        assert_eq!(
+            paused_action_checkpoint(&replay, 2, &potion),
+            Some(&json!({"n": 2}))
+        );
+        // Another input's row, a row with no state, and no row at all.
+        assert_eq!(paused_action_checkpoint(&replay, 1, &play(21)), None);
+        assert_eq!(paused_action_checkpoint(&replay, 2, &play(4)), None);
+        assert_eq!(paused_action_checkpoint(&replay, 3, &play(21)), None);
+        assert_eq!(paused_action_checkpoint(&replay, 0, &play(4)), None);
+        assert_eq!(paused_action_checkpoint(&replay, 4, &play(4)), None);
+    }
 
     fn row(id: &str) -> Value {
         json!({"id": format!("CARD.{id}"), "upgrade_level": 0})

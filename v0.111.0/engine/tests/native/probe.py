@@ -12,7 +12,9 @@ script}`. Script steps: `["energy", n]`, `["arrange", {hand, draw,
 discard}]` (index 0 first; the Draw pile's top), `["hp", combat_id, n]`,
 `["power", combat_id, "PowerClass", amount]` (`PowerCmd.Apply`, the creature
 as its own applier), `["potion", "POTION_ID"]` (grants it),
-`["use", slot, target]`, `["play", label, target]` (a `PlayCardAction`),
+`["use", slot, target]` (a `UsePotionAction`; `target` only for a
+single-target potion, and a use the game cancels records the state
+`Canceled`), `["play", label, target]` (a `PlayCardAction`),
 `["autoplay", label]` (`CardCmd.AutoPlay` with no target), `["end"]` (an
 `EndPlayerTurnAction`, through to the next player turn) and
 `["snap", label]`. A card label is its id, a `+` per upgrade, and
@@ -227,6 +229,10 @@ def run(name, answers):
 
     E._boot_and_init()
     waits.install()
+    # A cancelled action (a potion use with a target its potion does not
+    # take, or on an empty slot) segfaulted headless: `GameAction::Cancel`
+    # defers through Godot (#4510). The same patches `run_env.boot()` uses.
+    host.install_headless_cancel()
     # Headless has no loc tables: `CardModel.SelectionScreenPrompt` (RVA
     # `0x7c304`) throws on `LocString.Exists`, and `CardSelectorPrefs`' ctor
     # adds the count to that prompt's variables. Both are display-only.
@@ -242,7 +248,7 @@ def run(name, answers):
         card, _, enchantment = label.partition("@")
         clone = call(_model_by_id("CARD." + card.rstrip("+"), "CardModel"), "MutableClone")
         for _ in range(card.count("+")):
-            call(clone, "UpgradeInternal")
+            host.upgrade_internal(clone)
         if enchantment:
             ench_id, _, amount = enchantment.partition(":")
             model = call(_model_by_id("ENCHANTMENT." + ench_id, "EnchantmentModel"), "MutableClone")
@@ -264,9 +270,35 @@ def run(name, answers):
 
     def wait(task):
         waits.wait(f.ex, task)
+
+    def use_potion(slot, target_id):
+        """`_Fight.use_potion`'s `UsePotionAction`, as the belt enqueues it.
+        A use the game cancels still ends `Finished`: `GameAction/
+        <Execute>d__45::MoveNext` (v0.111.0 RVA `0x3d4c28`) sets Finished at
+        IL_0224-0226 whatever the state was. So `BeforeCancelled`
+        (`GameAction::Cancel` RVA `0x10c528` IL_0014-0020) says `Canceled`.
+        `UsePotionAction/<ExecuteAction>d__25::MoveNext` (RVA `0x3d58ec`)
+        cancels on an empty slot (IL_00ad) and when `PotionModel::
+        IsValidTarget` is false (IL_01e9-01f1): for any creature given to a
+        potion that is not single-target, such as Shackling Potion
+        (`TargetType` 3, AllEnemies)."""
+        from System import Action, UInt32
+        from MegaCrit.Sts2.Core.GameActions import GameAction
+        ctor = [c for c in find("UsePotionAction").GetConstructors(ALL)
+                if not c.IsStatic and c.GetParameters().Length == 5][0]
+        action = ctor.Invoke(Array[Object]([
+            player, UInt32(slot), UInt32(target_id) if target_id is not None else None,
+            None, True]))
+        canceled = []
+        call(action, "add_BeforeCancelled", Action[GameAction](lambda a: canceled.append(a)))
+        state = f._run_action(action)
+        return "Canceled" if canceled else state
     selector = [c for c in find("TestCardSelector").GetConstructors(ALL)
                 if not c.IsStatic][0].Invoke(Array[Object]([]))
-    _method(find("CardSelectCmd"), "PushSelector").Invoke(None, Array[Object]([selector, True]))
+    # host.use_local_selector: CardSelectCmd.PushSelector(selector, true) on
+    # v0.111.0, RunManager.CardSelectorStack.UseLocalSelector from v0.113.0.
+    # Kept referenced and never disposed: the selector stays installed.
+    selector_scope = host.use_local_selector(selector)  # noqa: F841
     out = []
     pending = iter(answers)
     # Real waits start at the scenario's root: its setup ran headless.
@@ -306,7 +338,7 @@ def run(name, answers):
             f._drain()
             out.append(dict(label=f"{index}:autoplay:{step[1]}", snap=snap(f)))
         elif kind == "use":
-            state = f.use_potion(step[1], step[2] if len(step) > 2 else None)["state"]
+            state = use_potion(step[1], step[2] if len(step) > 2 else None)
             out.append(dict(label=f"{index}:use:{step[1]}", state=state, snap=snap(f)))
         elif kind == "end":
             state = f.end_turn()["state"]

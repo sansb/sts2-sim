@@ -1,0 +1,376 @@
+{
+  "artifact_hashes": {
+    "bench_source_sha256": "eece620e42f1e9d202d6d277af96497f0b42bbb75593a627d3fb26e112166f2b",
+    "fixture_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+    "perf_floor_tool_sha256": "dd51163287277677e2aab97c5b6bc7172e9888b2429577c17e6132b81d691929"
+  },
+  "binary_hashes": {
+    "allocation_counting_sha256": "1444f2c8de4e0c1ea0351bb5b80ec4ab92b82da1235d3bfbc26b9b00d7f3dddb",
+    "release_sha256": "35d55b8891a418dec50c88d4584c648d52d94249e7805d3d040db8a995d77f83"
+  },
+  "build_commands": {
+    "allocation_counting": [
+      "cargo",
+      "build",
+      "--release",
+      "--locked",
+      "--manifest-path",
+      "/Users/seanbloomfield/StsHistoryViewer/.worktrees/v0115-perf/sim/v0.115.0/engine/Cargo.toml",
+      "--features",
+      "allocation-counting"
+    ],
+    "release": [
+      "cargo",
+      "build",
+      "--release",
+      "--locked",
+      "--manifest-path",
+      "/Users/seanbloomfield/StsHistoryViewer/.worktrees/v0115-perf/sim/v0.115.0/engine/Cargo.toml"
+    ]
+  },
+  "cargo_test_allocation_pin_ceiling": 12,
+  "caveats": [
+    "Measured on the shared developer/runner Mac. CI measurements hold the host-wide exclusive workload lock; manual invocations must provide their own quiet-host discipline.",
+    "Load averages are recorded honestly at both ends of the run; a baseline taken under heavy load understates the machine and therefore sets a conservative floor.",
+    "The allocation and RSS pass uses the allocation-counting build, which is slower than the timed build by design; its throughput number is not comparable to the timed passes.",
+    "The workload is a seeded uniform-random policy over one canonical fixture, not a search and not a real eval fight (#1283)."
+  ],
+  "environment": {
+    "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "cpu": "Apple M6",
+    "hostname": "mini.local",
+    "logical_cpus": 12,
+    "machine": "arm64",
+    "memory_bytes": "34359738368",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "python": "3.15.2",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+  },
+  "git": {
+    "dirty": false,
+    "dirty_paths": [],
+    "head_sha": "027f9ae3e863d4f30fa378f6cf6bcc5cbdeab2e1"
+  },
+  "instrumented": {
+    "ironclad_toadpoles_uniform_v1": {
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "/Users/seanbloomfield/StsHistoryViewer/.worktrees/v0115-perf/sim/v0.115.0/engine/target/release/sts-sim",
+        "bench",
+        "--workload",
+        "ironclad_toadpoles_uniform_v1"
+      ],
+      "identity": {
+        "checksum": "2c16fc2d802903f2",
+        "config": {
+          "actions": 64,
+          "seed": 6004515678751904326,
+          "trajectories": 240000,
+          "warmup": 2000
+        },
+        "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+        "transitions": 4115347
+      },
+      "peak_rss_bytes": 6733824,
+      "run": {
+        "allocation": {
+          "allocated_bytes": 2211033504,
+          "allocated_bytes_per_transition": 537.2653883135492,
+          "allocations": 11455395,
+          "allocations_per_transition": 2.7835793676693608,
+          "instrumented": true
+        },
+        "config": {
+          "actions": 64,
+          "seed": 6004515678751904326,
+          "trajectories": 240000,
+          "warmup": 2000
+        },
+        "crate_version": "0.1.0",
+        "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+        "schema": "sts-sim-bench/v1",
+        "stepping": "owned",
+        "timing": {
+          "complete_playouts_per_second": 83233.01538322613,
+          "nanos_per_transition": 700.6629494426594,
+          "transitions_per_second": 1427219.7506596395,
+          "wall_nanos": 2883471167,
+          "wall_seconds": 2.883471167
+        },
+        "work": {
+          "checksum": "2c16fc2d802903f2",
+          "legal_action_enumerations": 4115347,
+          "legal_actions_seen": 15001079,
+          "mean_branching_factor": 3.6451553174009383,
+          "stops": {
+            "budget": 0,
+            "no_legal_actions": 0,
+            "refused": 0,
+            "terminal": 240000
+          },
+          "transitions": 4115347
+        },
+        "workload": "ironclad_toadpoles_uniform_v1"
+      }
+    }
+  },
+  "load_average_end": [
+    4.564453125,
+    12.90771484375,
+    19.69677734375
+  ],
+  "load_average_start": [
+    7.224609375,
+    16.47021484375,
+    21.66455078125
+  ],
+  "overrides": {},
+  "recorded_utc": "2026-12-11T07:40:17.625630+00:00",
+  "repeat": 5,
+  "schema": "sts-sim-perf-floor-evidence/v1",
+  "timed": {
+    "ironclad_toadpoles_uniform_v1": {
+      "best_transitions_per_second": 1350956.0329560519,
+      "command": [
+        "/Users/seanbloomfield/StsHistoryViewer/.worktrees/v0115-perf/sim/v0.115.0/engine/target/release/sts-sim",
+        "bench",
+        "--workload",
+        "ironclad_toadpoles_uniform_v1"
+      ],
+      "identity": {
+        "checksum": "2c16fc2d802903f2",
+        "config": {
+          "actions": 64,
+          "seed": 6004515678751904326,
+          "trajectories": 240000,
+          "warmup": 2000
+        },
+        "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+        "transitions": 4115347
+      },
+      "median_transitions_per_second": 1337658.7695925904,
+      "relative_spread": 0.03768441466786035,
+      "reports": [
+        {
+          "allocation": {
+            "allocated_bytes": null,
+            "allocated_bytes_per_transition": null,
+            "allocations": null,
+            "allocations_per_transition": null,
+            "instrumented": false
+          },
+          "config": {
+            "actions": 64,
+            "seed": 6004515678751904326,
+            "trajectories": 240000,
+            "warmup": 2000
+          },
+          "crate_version": "0.1.0",
+          "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+          "schema": "sts-sim-bench/v1",
+          "stepping": "owned",
+          "timing": {
+            "complete_playouts_per_second": 75816.46236560398,
+            "nanos_per_transition": 769.2035242714649,
+            "transitions_per_second": 1300046.0456120884,
+            "wall_nanos": 3165539416,
+            "wall_seconds": 3.165539416
+          },
+          "work": {
+            "checksum": "2c16fc2d802903f2",
+            "legal_action_enumerations": 4115347,
+            "legal_actions_seen": 15001079,
+            "mean_branching_factor": 3.6451553174009383,
+            "stops": {
+              "budget": 0,
+              "no_legal_actions": 0,
+              "refused": 0,
+              "terminal": 240000
+            },
+            "transitions": 4115347
+          },
+          "workload": "ironclad_toadpoles_uniform_v1"
+        },
+        {
+          "allocation": {
+            "allocated_bytes": null,
+            "allocated_bytes_per_transition": null,
+            "allocations": null,
+            "allocations_per_transition": null,
+            "instrumented": false
+          },
+          "config": {
+            "actions": 64,
+            "seed": 6004515678751904326,
+            "trajectories": 240000,
+            "warmup": 2000
+          },
+          "crate_version": "0.1.0",
+          "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+          "schema": "sts-sim-bench/v1",
+          "stepping": "owned",
+          "timing": {
+            "complete_playouts_per_second": 78250.95527975545,
+            "nanos_per_transition": 745.2725636501613,
+            "transitions_per_second": 1341790.9752403158,
+            "wall_nanos": 3067055209,
+            "wall_seconds": 3.067055209
+          },
+          "work": {
+            "checksum": "2c16fc2d802903f2",
+            "legal_action_enumerations": 4115347,
+            "legal_actions_seen": 15001079,
+            "mean_branching_factor": 3.6451553174009383,
+            "stops": {
+              "budget": 0,
+              "no_legal_actions": 0,
+              "refused": 0,
+              "terminal": 240000
+            },
+            "transitions": 4115347
+          },
+          "workload": "ironclad_toadpoles_uniform_v1"
+        },
+        {
+          "allocation": {
+            "allocated_bytes": null,
+            "allocated_bytes_per_transition": null,
+            "allocations": null,
+            "allocations_per_transition": null,
+            "instrumented": false
+          },
+          "config": {
+            "actions": 64,
+            "seed": 6004515678751904326,
+            "trajectories": 240000,
+            "warmup": 2000
+          },
+          "crate_version": "0.1.0",
+          "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+          "schema": "sts-sim-bench/v1",
+          "stepping": "owned",
+          "timing": {
+            "complete_playouts_per_second": 78785.4457739414,
+            "nanos_per_transition": 740.2165396988395,
+            "transitions_per_second": 1350956.0329560519,
+            "wall_nanos": 3046247916,
+            "wall_seconds": 3.046247916
+          },
+          "work": {
+            "checksum": "2c16fc2d802903f2",
+            "legal_action_enumerations": 4115347,
+            "legal_actions_seen": 15001079,
+            "mean_branching_factor": 3.6451553174009383,
+            "stops": {
+              "budget": 0,
+              "no_legal_actions": 0,
+              "refused": 0,
+              "terminal": 240000
+            },
+            "transitions": 4115347
+          },
+          "workload": "ironclad_toadpoles_uniform_v1"
+        },
+        {
+          "allocation": {
+            "allocated_bytes": null,
+            "allocated_bytes_per_transition": null,
+            "allocations": null,
+            "allocations_per_transition": null,
+            "instrumented": false
+          },
+          "config": {
+            "actions": 64,
+            "seed": 6004515678751904326,
+            "trajectories": 240000,
+            "warmup": 2000
+          },
+          "crate_version": "0.1.0",
+          "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+          "schema": "sts-sim-bench/v1",
+          "stepping": "owned",
+          "timing": {
+            "complete_playouts_per_second": 77422.83054937389,
+            "nanos_per_transition": 753.244096548845,
+            "transitions_per_second": 1327590.8893036423,
+            "wall_nanos": 3099860833,
+            "wall_seconds": 3.099860833
+          },
+          "work": {
+            "checksum": "2c16fc2d802903f2",
+            "legal_action_enumerations": 4115347,
+            "legal_actions_seen": 15001079,
+            "mean_branching_factor": 3.6451553174009383,
+            "stops": {
+              "budget": 0,
+              "no_legal_actions": 0,
+              "refused": 0,
+              "terminal": 240000
+            },
+            "transitions": 4115347
+          },
+          "workload": "ironclad_toadpoles_uniform_v1"
+        },
+        {
+          "allocation": {
+            "allocated_bytes": null,
+            "allocated_bytes_per_transition": null,
+            "allocations": null,
+            "allocations_per_transition": null,
+            "instrumented": false
+          },
+          "config": {
+            "actions": 64,
+            "seed": 6004515678751904326,
+            "trajectories": 240000,
+            "warmup": 2000
+          },
+          "crate_version": "0.1.0",
+          "entry_sha256": "e2ca1095f30b1ed381b9f2bebf6cc7a038a4bbdfe4791cf5b24304f217a89a72",
+          "schema": "sts-sim-bench/v1",
+          "stepping": "owned",
+          "timing": {
+            "complete_playouts_per_second": 78009.97211224757,
+            "nanos_per_transition": 747.5748096090075,
+            "transitions_per_second": 1337658.7695925904,
+            "wall_nanos": 3076529750,
+            "wall_seconds": 3.07652975
+          },
+          "work": {
+            "checksum": "2c16fc2d802903f2",
+            "legal_action_enumerations": 4115347,
+            "legal_actions_seen": 15001079,
+            "mean_branching_factor": 3.6451553174009383,
+            "stops": {
+              "budget": 0,
+              "no_legal_actions": 0,
+              "refused": 0,
+              "terminal": 240000
+            },
+            "transitions": 4115347
+          },
+          "workload": "ironclad_toadpoles_uniform_v1"
+        }
+      ],
+      "throughputs": [
+        1300046.0456120884,
+        1341790.9752403158,
+        1350956.0329560519,
+        1327590.8893036423,
+        1337658.7695925904
+      ],
+      "wall_seconds": [
+        3.165539416,
+        3.067055209,
+        3.046247916,
+        3.099860833,
+        3.07652975
+      ],
+      "worst_transitions_per_second": 1300046.0456120884
+    }
+  },
+  "workloads": [
+    "ironclad_toadpoles_uniform_v1"
+  ]
+}

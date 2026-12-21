@@ -358,7 +358,15 @@ fn a_nested_strike_whose_thorns_kills_the_owner_lands_without_vigor() {
             .iter()
             .any(|event| matches!(event, Event::CombatOver { player_won: false }))
     );
-    assert!(vigor_writes(&events).is_empty());
+    // Nothing spends Vigor before the losing `CombatOver`. After it, the
+    // action's end strips the dead player's Vigor with the rest (#4513).
+    let over = events
+        .iter()
+        .rposition(|event| matches!(event, Event::CombatOver { player_won: false }))
+        .unwrap();
+    assert!(vigor_writes(&events[..over]).is_empty());
+    assert_eq!(vigor_writes(&events[over..]), [0]);
+    assert_eq!(state.powers.value(PowerId::Vigor), 0);
 }
 
 /// Gigantification follows the same contract and already did: the nested

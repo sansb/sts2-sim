@@ -1,0 +1,79 @@
+{
+ "v01131_corpse_strip_mixed": {
+  "character": "Ironclad", "relics": [], "encounter": "TOADPOLES_WEAK",
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["hp", 0, 45],
+   ["power", 1, "StrengthPower", 60],
+   ["power", 2, "StrengthPower", 60],
+   ["power", 0, "StrengthPower", 5],
+   ["power", 0, "DexterityPower", 2],
+   ["power", 0, "VigorPower", 4],
+   ["power", 0, "FlexPotionPower", 3],
+   ["power", 0, "RitualPower", 2],
+   ["power", 0, "WeakPower", 3],
+   ["power", 0, "VulnerablePower", 3],
+   ["power", 0, "FrailPower", 3],
+   ["snap", "root"],
+   ["end"],
+   ["snap", "after"]
+  ]
+ },
+ "v01131_corpse_strip_temporary": {
+  "character": "Ironclad", "relics": [], "encounter": "TOADPOLES_WEAK",
+  "deck": ["BLOODLETTING","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["BLOODLETTING"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["hp", 0, 2],
+   ["power", 0, "StrengthPower", 5],
+   ["power", 0, "FlexPotionPower", 3],
+   ["power", 0, "SpeedPotionPower", 2],
+   ["power", 0, "WeakPower", 3],
+   ["snap", "root"],
+   ["play", "BLOODLETTING"],
+   ["snap", "after"]
+  ]
+ },
+ "v01131_corpse_strip_illusion_temporary": {
+  "character": "Ironclad", "relics": [], "encounter": "THE_OBSCURA_NORMAL",
+  "deck": ["BLOODLETTING","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD"], "draw": ["BLOODLETTING","DEFEND_IRONCLAD"], "discard": []}],
+   ["end"],
+   ["arrange", {"hand": ["BLOODLETTING"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["hp", 0, 2],
+   ["power", 0, "StrengthPower", 5],
+   ["power", 0, "FlexPotionPower", 3],
+   ["power", 0, "SpeedPotionPower", 2],
+   ["power", 0, "WeakPower", 3],
+   ["snap", "root"],
+   ["play", "BLOODLETTING"],
+   ["snap", "after"]
+  ]
+ },
+ "v01131_corpse_strip_illusion": {
+  "character": "Ironclad", "relics": [], "encounter": "THE_OBSCURA_NORMAL",
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "discard": []}],
+   ["snap", "opening"],
+   ["end"],
+   ["snap", "summoned"],
+   ["hp", 0, 5],
+   ["power", 1, "StrengthPower", 60],
+   ["power", 2, "StrengthPower", 60],
+   ["power", 0, "StrengthPower", 5],
+   ["power", 0, "DexterityPower", 2],
+   ["power", 0, "VigorPower", 4],
+   ["power", 0, "FlexPotionPower", 3],
+   ["power", 0, "RitualPower", 2],
+   ["power", 0, "WeakPower", 3],
+   ["power", 0, "VulnerablePower", 3],
+   ["power", 0, "FrailPower", 3],
+   ["snap", "root"],
+   ["end"],
+   ["snap", "after"]
+  ]
+ }
+}

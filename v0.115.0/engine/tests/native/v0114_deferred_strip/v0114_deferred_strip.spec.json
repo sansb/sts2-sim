@@ -1,0 +1,46 @@
+{
+ "v0114_kaiser_crusher_thorns_mid_move": {
+  "character": "Ironclad", "relics": [], "encounter": "KAISER_CRAB_BOSS", "seed": "PROBE_KAISER", "ascension": 8,
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+   ["power", 0, "ThornsPower", 9],
+   ["hp", 1, 4],
+   ["snap", "root"],
+   ["end"]
+  ]
+ },
+ "v0114_kaiser_rocket_thorns_mid_move": {
+  "character": "Ironclad", "relics": [], "encounter": "KAISER_CRAB_BOSS", "seed": "PROBE_KAISER", "ascension": 8,
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+   ["power", 0, "ThornsPower", 9],
+   ["hp", 2, 4],
+   ["snap", "root"],
+   ["end"]
+  ]
+ },
+ "v0114_kaiser_thorns_control": {
+  "character": "Ironclad", "relics": [], "encounter": "KAISER_CRAB_BOSS", "seed": "PROBE_KAISER", "ascension": 8,
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+   ["power", 0, "ThornsPower", 9],
+   ["snap", "root"],
+   ["end"]
+  ]
+ },
+ "v0114_kaiser_thunderclap_kills_both_arms": {
+  "character": "Ironclad", "relics": [], "encounter": "KAISER_CRAB_BOSS", "seed": "PROBE_KAISER", "ascension": 8,
+  "deck": ["THUNDERCLAP","DEFEND_IRONCLAD","DEFEND_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["THUNDERCLAP","DEFEND_IRONCLAD","DEFEND_IRONCLAD"], "draw": [], "discard": []}],
+   ["hp", 1, 4],
+   ["hp", 2, 4],
+   ["snap", "root"],
+   ["play", "THUNDERCLAP", null],
+   ["snap", "after"]
+  ]
+ }
+}

@@ -1,0 +1,770 @@
+{
+  "schema": "sts-version-impact/v0.113.1",
+  "status": "CLASSIFIED. Every changed, added and removed CIL body (after ordinal erasure) is classified below. Three combat changes, all one rule: StretchPower asks a new StretchPower::GainsBlock (card or enchantment) where it asked CardModel.GainsBlock, and Adroit is the one enchantment that answers true. It is modeled in sim/v0.113.1/engine. Admission still needs a harness oracle corpus and a green certification census on v0.113.1 captures (sim/builds.json).",
+  "baseline": {
+    "version": "v0.113.0",
+    "commit": "16ac0fe3",
+    "mvid": "8d868b33-7cb7-491b-9661-84ef422ff27c",
+    "sts2_dll_sha256": "d009478a54a9b7c2396924a89618c50f9dcbf1503ee3fdb1e8d4aeee3bd66f24"
+  },
+  "build": {
+    "version": "v0.113.1",
+    "commit": "d09d48e5",
+    "main_assembly_hash": -1414792094,
+    "mvid": "1a667627-d2cf-4b1d-ade2-39da43f6f1f0",
+    "release_info_sha256": "6446ec25e4f2ee9fba348378b0a036710dec673c37b52d595c67f274c98b988a",
+    "sts2_dll_sha256": "a671e9efb86a7b80405133105665867b053c787670d475b4347cf5ccc15cb5fb"
+  },
+  "direction": "'added' is in v0.113.1 and not in v0.113.0; 'removed' is in v0.113.0 and not in v0.113.1.",
+  "children": {
+    "plan": 4181,
+    "gaps": []
+  },
+  "managed_comparison": {
+    "tool": "sim/v0.111.0/python/tools/compare_managed_assemblies.py",
+    "parse_errors": [
+      0,
+      0
+    ],
+    "counts": {
+      "typedef": [
+        10703,
+        10704
+      ],
+      "field": [
+        45787,
+        45791
+      ],
+      "methoddef": [
+        56255,
+        56263
+      ],
+      "parsed_bodies": [
+        55445,
+        55453
+      ],
+      "rva_methods": [
+        55445,
+        55453
+      ]
+    },
+    "delta": {
+      "bodies": {
+        "added": [
+          "MegaCrit.Sts2.Core.Models.EnchantmentModel::get_GainsBlock [cc=0x20;g=0;ret=bool;args=()]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit::get_GainsBlock [cc=0x20;g=0;ret=bool;args=()]",
+          "MegaCrit.Sts2.Core.Models.MonsterModel::BeforeAnimPlayedInCompendium [cc=0x20;g=0;ret=void;args=(string)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus::BeforeAnimPlayedInCompendium [cc=0x20;g=0;ret=void;args=(string)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower::GainsBlock [cc=0x0;g=0;ret=bool;args=(class<MegaCrit.Sts2.Core.Models.CardModel>)]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet::SetAlignmentBelow [cc=0x20;g=0;ret=void;args=(valuetype<Godot.Vector2>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__44_0 [cc=0x20;g=0;ret=bool;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__44_1 [cc=0x20;g=0;ret=class<Godot.Control>;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass41_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass41_0::<RemoveUsedPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass42_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass42_0::<DiscardPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::get_HoverTipPosition [cc=0x20;g=0;ret=valuetype<Godot.Vector2>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<>c::<_Ready>b__13_0 [cc=0x20;g=0;ret=void;args=(class<MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaAnimationState>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore::DeleteStaleLocalOnlyFileFromCloud [cc=0x20;g=0;ret=void;args=(string,string)]",
+          "MegaCrit.Sts2.Core.Saves.Managers.RunHistorySaveManager::IsRunHistoryFile [cc=0x0;g=0;ret=bool;args=(string)]"
+        ],
+        "changed": [
+          "MegaCrit.Sts2.Core.Models.Cards.ShowOff::OnUpgrade [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Dread.Dominions.InsatiableDominion::get_ExtraHoverTips [cc=0x20;g=0;ret=generic<System.Collections.Generic.IEnumerable`1;class<MegaCrit.Sts2.Core.HoverTips.IHoverTip>>;args=()]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit::OnPlay [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(class<MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext>,class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus::DrainLifeMove [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus::MaelstromMove [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus::SoulBurnMove [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>>)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower::AfterCardPlayed [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(class<MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext>,class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower::BeforeCardPlayed [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower::ModifyBlockAdditive [cc=0x20;g=0;ret=valuetype<System.Decimal>;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>,valuetype<System.Decimal>,valuetype<MegaCrit.Sts2.Core.ValueProps.ValueProp>,class<MegaCrit.Sts2.Core.Models.CardModel>,class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>)]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet/MethodName::.cctor [cc=0x0;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet::GetGodotMethodList [cc=0x0;g=0;ret=generic<System.Collections.Generic.List`1;valuetype<Godot.Bridge.MethodInfo>>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet::HasGodotClassMethod [cc=0x20;g=0;ret=bool;args=(modreq<System.Runtime.InteropServices.InAttribute;byref<valuetype<Godot.NativeInterop.godot_string_name>>>)]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet::InvokeGodotClassMethod [cc=0x20;g=0;ret=bool;args=(modreq<System.Runtime.InteropServices.InAttribute;byref<valuetype<Godot.NativeInterop.godot_string_name>>>,valuetype<Godot.NativeInterop.NativeVariantPtrArgs>,byref<valuetype<Godot.NativeInterop.godot_variant>>)]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet::SetAlignment [cc=0x20;g=0;ret=void;args=(class<Godot.Control>,valuetype<MegaCrit.Sts2.Core.HoverTips.HoverTipAlignment>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/PropertyName::.cctor [cc=0x0;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::DiscardPotion [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::GetGodotClassPropertyValue [cc=0x20;g=0;ret=bool;args=(modreq<System.Runtime.InteropServices.InAttribute;byref<valuetype<Godot.NativeInterop.godot_string_name>>>,byref<valuetype<Godot.NativeInterop.godot_variant>>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::GetGodotPropertyList [cc=0x0;g=0;ret=generic<System.Collections.Generic.List`1;valuetype<Godot.Bridge.PropertyInfo>>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::GrayPotionHolderUntilPlayedAfterDelay [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::OnFocus [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::RemoveUsedPotion [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::ShineOnStartOfCombat [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::TargetNode [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(valuetype<MegaCrit.Sts2.Core.Entities.Cards.TargetType>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::UsePotion [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Screens.Bestiary.NBestiary::PlayMoveAnim [cc=0x0;g=0;ret=void;args=(generic<System.Collections.Generic.IEnumerable`1;class<MegaCrit.Sts2.Core.Nodes.Combat.NCreature>>,valuetype<MegaCrit.Sts2.Core.Models.BestiaryMonsterMove>)]",
+          "MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary.NCardLibrary::OnSubmenuOpened [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/PropertyName::.cctor [cc=0x0;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::GetGodotClassPropertyValue [cc=0x20;g=0;ret=bool;args=(modreq<System.Runtime.InteropServices.InAttribute;byref<valuetype<Godot.NativeInterop.godot_string_name>>>,byref<valuetype<Godot.NativeInterop.godot_variant>>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::GetGodotPropertyList [cc=0x0;g=0;ret=generic<System.Collections.Generic.List`1;valuetype<Godot.Bridge.PropertyInfo>>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::PlayAttackAnim [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(valuetype<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/ArmSide>,string,float32)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::PlayRightRecharge [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(float32)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::PlayRightSideChargeUpAnim [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(float32)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::PlayRightSideHeavy [cc=0x20;g=0;ret=class<System.Threading.Tasks.Task>;args=(float32)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::RestoreGodotObjectData [cc=0x20;g=0;ret=void;args=(class<Godot.Bridge.GodotSerializationInfo>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::SaveGodotObjectData [cc=0x20;g=0;ret=void;args=(class<Godot.Bridge.GodotSerializationInfo>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::SetGodotClassPropertyValue [cc=0x20;g=0;ret=bool;args=(modreq<System.Runtime.InteropServices.InAttribute;byref<valuetype<Godot.NativeInterop.godot_string_name>>>,modreq<System.Runtime.InteropServices.InAttribute;byref<valuetype<Godot.NativeInterop.godot_variant>>>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::_Ready [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.NImpaledArrowVfx::ImpaleArrowIntoSpineSlots [cc=0x20;g=0;ret=void;args=(class<MegaCrit.Sts2.Core.Nodes.Combat.NCreature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.NImpaledArrowVfx::_Ready [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore/<OverwriteCloudWithLocalDirectory>d__36::MoveNext [cc=0x20;g=0;ret=bool;args=()]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore/<SyncCloudToLocalDirectory>d__34::MoveNext [cc=0x20;g=0;ret=bool;args=()]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore/<WriteFileAsync>d__14::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore/<WriteFileAsync>d__15::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore::ShouldSyncFileToCloud [cc=0x0;g=0;ret=bool;args=(string)]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore::WriteFile [cc=0x20;g=0;ret=void;args=(string,string)]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore::WriteFile [cc=0x20;g=0;ret=void;args=(string,szarray<uint8>)]",
+          "MegaCrit.Sts2.Core.Saves.Managers.RunHistorySaveManager::GetHistoryCount [cc=0x20;g=0;ret=int32;args=()]",
+          "MegaCrit.Sts2.Core.Saves.Managers.RunHistorySaveManager::LoadAllRunHistoryNames [cc=0x20;g=0;ret=generic<System.Collections.Generic.List`1;string>;args=()]",
+          "MegaCrit.sts2.Core.Nodes.TopBar.NTopBarBossIcon::OnFocus [cc=0x20;g=0;ret=void;args=()]"
+        ],
+        "removed": [
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__42_0 [cc=0x20;g=0;ret=bool;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__42_1 [cc=0x20;g=0;ret=class<Godot.Control>;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass39_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass39_0::<RemoveUsedPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass40_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass40_0::<DiscardPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<>c::<_Ready>b__12_0 [cc=0x20;g=0;ret=void;args=(class<MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaAnimationState>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore::DeleteStaleBackupFromCloud [cc=0x20;g=0;ret=void;args=(string,string)]"
+        ]
+      },
+      "fields": {
+        "added": [
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Enchantments.Adroit>]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;valuetype<System.Decimal>>]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::cardPlay [field:class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Monsters.SoulNexus>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<MegaCrit.Sts2.Core.Commands.Builders.AttackCommand>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::<>u__2 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::<>u__3 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Models.Powers.WeakPower>>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::targets [field:generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Monsters.SoulNexus>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<MegaCrit.Sts2.Core.Commands.Builders.AttackCommand>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Monsters.SoulNexus>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<MegaCrit.Sts2.Core.Commands.Builders.AttackCommand>>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Powers.StretchPower>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;int32>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::cardPlay [field:class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::choiceContext [field:class<MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext>]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet/MethodName::SetAlignmentBelow [field:class<Godot.StringName>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<>9__44_0 [field:generic<System.Func`2;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>,bool>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<>9__44_1 [field:generic<System.Func`2;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>,class<Godot.Control>>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass41_0::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass41_0::potionToRemove [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotion>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass42_0::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass42_0::potionToRemove [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotion>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<Godot.Node>>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<merchantButton>5__2 [field:class<MegaCrit.Sts2.Core.Nodes.Rooms.NMerchantButton>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<merchantButtonWasDisabled>5__5 [field:bool]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<merchantScreenContext>5__4 [field:class<Godot.Control>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::<savedFocusBehavior>5__3 [field:generic<System.Nullable`1;valuetype<Godot.Control/FocusBehaviorRecursiveEnum>>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::targetType [field:valuetype<MegaCrit.Sts2.Core.Entities.Cards.TargetType>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/PropertyName::HoverTipPosition [field:class<Godot.StringName>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<>c::<>9__13_0 [field:generic<System.Action`1;class<MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaAnimationState>>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::animation [field:string]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::duration [field:float32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::side [field:valuetype<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/ArmSide>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::duration [field:float32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::duration [field:float32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::duration [field:float32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/PropertyName::Visuals [field:class<Godot.StringName>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::Visuals [field:class<Godot.Node2D>]",
+          "MegaCrit.Sts2.Core.Saves.Managers.RunHistorySaveManager/<>O::<0>__IsRunHistoryFile [field:generic<System.Func`2;string,bool>]"
+        ],
+        "changed": [],
+        "removed": [
+          "MegaCrit.Sts2.Core.HoverTips.HoverTipAlignment::Center [field:valuetype<MegaCrit.Sts2.Core.HoverTips.HoverTipAlignment>]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Enchantments.Adroit>]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;valuetype<System.Decimal>>]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::cardPlay [field:class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Monsters.SoulNexus>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<MegaCrit.Sts2.Core.Commands.Builders.AttackCommand>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::<>u__2 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::<>u__3 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Models.Powers.WeakPower>>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::targets [field:generic<System.Collections.Generic.IReadOnlyList`1;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Monsters.SoulNexus>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<MegaCrit.Sts2.Core.Commands.Builders.AttackCommand>>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Monsters.SoulNexus>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<MegaCrit.Sts2.Core.Commands.Builders.AttackCommand>>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::<>4__this [field:class<MegaCrit.Sts2.Core.Models.Powers.StretchPower>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;int32>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::cardPlay [field:class<MegaCrit.Sts2.Core.Entities.Cards.CardPlay>]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::choiceContext [field:class<MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<>9__42_0 [field:generic<System.Func`2;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>,bool>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<>9__42_1 [field:generic<System.Func`2;class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>,class<Godot.Control>>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass39_0::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass39_0::potionToRemove [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotion>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass40_0::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass40_0::potionToRemove [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotion>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<>u__1 [field:generic<System.Runtime.CompilerServices.TaskAwaiter`1;class<Godot.Node>>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<merchantButton>5__2 [field:class<MegaCrit.Sts2.Core.Nodes.Rooms.NMerchantButton>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<merchantButtonWasDisabled>5__5 [field:bool]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<merchantScreenContext>5__4 [field:class<Godot.Control>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::<savedFocusBehavior>5__3 [field:generic<System.Nullable`1;valuetype<Godot.Control/FocusBehaviorRecursiveEnum>>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::targetType [field:valuetype<MegaCrit.Sts2.Core.Entities.Cards.TargetType>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<>c::<>9__12_0 [field:generic<System.Action`1;class<MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaAnimationState>>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::animation [field:string]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::duration [field:float32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::side [field:valuetype<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/ArmSide>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::duration [field:float32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::duration [field:float32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::<>1__state [field:int32]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::<>4__this [field:class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::<>t__builder [field:valuetype<System.Runtime.CompilerServices.AsyncTaskMethodBuilder>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::<>u__1 [field:valuetype<System.Runtime.CompilerServices.TaskAwaiter>]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::duration [field:float32]"
+        ]
+      },
+      "methods": {
+        "added": [
+          "MegaCrit.Sts2.Core.Models.EnchantmentModel::get_GainsBlock [cc=0x20;g=0;ret=bool;args=()]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit::get_GainsBlock [cc=0x20;g=0;ret=bool;args=()]",
+          "MegaCrit.Sts2.Core.Models.MonsterModel::BeforeAnimPlayedInCompendium [cc=0x20;g=0;ret=void;args=(string)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus::BeforeAnimPlayedInCompendium [cc=0x20;g=0;ret=void;args=(string)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower::GainsBlock [cc=0x0;g=0;ret=bool;args=(class<MegaCrit.Sts2.Core.Models.CardModel>)]",
+          "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet::SetAlignmentBelow [cc=0x20;g=0;ret=void;args=(valuetype<Godot.Vector2>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__44_0 [cc=0x20;g=0;ret=bool;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__44_1 [cc=0x20;g=0;ret=class<Godot.Control>;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass41_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass41_0::<RemoveUsedPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass42_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass42_0::<DiscardPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder::get_HoverTipPosition [cc=0x20;g=0;ret=valuetype<Godot.Vector2>;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<>c::<_Ready>b__13_0 [cc=0x20;g=0;ret=void;args=(class<MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaAnimationState>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore::DeleteStaleLocalOnlyFileFromCloud [cc=0x20;g=0;ret=void;args=(string,string)]",
+          "MegaCrit.Sts2.Core.Saves.Managers.RunHistorySaveManager::IsRunHistoryFile [cc=0x0;g=0;ret=bool;args=(string)]"
+        ],
+        "changed": [
+          "MegaCrit.Sts2.Core.Models.Monsters.Crusher::get_Background [cc=0x20;g=0;ret=class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.Rocket::get_Background [cc=0x20;g=0;ret=class<MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground>;args=()]"
+        ],
+        "removed": [
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__42_0 [cc=0x20;g=0;ret=bool;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c::<TargetNode>b__42_1 [cc=0x20;g=0;ret=class<Godot.Control>;args=(class<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass39_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass39_0::<RemoveUsedPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass40_0::.ctor [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass40_0::<DiscardPotion>b__0 [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<>c::<_Ready>b__12_0 [cc=0x20;g=0;ret=void;args=(class<MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaAnimationState>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::MoveNext [cc=0x20;g=0;ret=void;args=()]",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17::SetStateMachine [cc=0x20;g=0;ret=void;args=(class<System.Runtime.CompilerServices.IAsyncStateMachine>)]",
+          "MegaCrit.Sts2.Core.Saves.CloudSaveStore::DeleteStaleBackupFromCloud [cc=0x20;g=0;ret=void;args=(string,string)]"
+        ]
+      },
+      "types": {
+        "added": [
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__8",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__25",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__24",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__23",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__11",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass41_0",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass42_0",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__39",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__46",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__44",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__43",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__14",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__19",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__17",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__18",
+          "MegaCrit.Sts2.Core.Saves.Managers.RunHistorySaveManager/<>O"
+        ],
+        "changed": [],
+        "removed": [
+          "MegaCrit.Sts2.Core.Models.Enchantments.Adroit/<OnPlay>d__6",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<DrainLifeMove>d__24",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<MaelstromMove>d__23",
+          "MegaCrit.Sts2.Core.Models.Monsters.SoulNexus/<SoulBurnMove>d__22",
+          "MegaCrit.Sts2.Core.Models.Powers.StretchPower/<AfterCardPlayed>d__10",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass39_0",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<>c__DisplayClass40_0",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<GrayPotionHolderUntilPlayedAfterDelay>d__37",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<ShineOnStartOfCombat>d__44",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<TargetNode>d__42",
+          "MegaCrit.Sts2.Core.Nodes.Potions.NPotionHolder/<UsePotion>d__41",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayAttackAnim>d__13",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightRecharge>d__18",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideChargeUpAnim>d__16",
+          "MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/<PlayRightSideHeavy>d__17"
+        ]
+      }
+    },
+    "ordinal_erased_bodies": {
+      "added": 9,
+      "changed": 34,
+      "ordinal_only": 46,
+      "removed": 1
+    }
+  },
+  "rng": {
+    "seeding_scheme": "v109, unchanged from v0.113.0",
+    "classified": [],
+    "evidence": "no changed, added or removed body in Rng, RunRngSet, PlayerRngSet, ListExtensions, the act-map generator, Neow or the merchant; the child-Rng UnstableShuffle and the NonCombatGeneration stream carry over from v0.113.0 (sts2_rng.GAME_BUILDS_V0_113)"
+  },
+  "mcr_tables": {
+    "model_id_hash": "0x6834a6a5",
+    "equal_to": "v0.113.0",
+    "note": "ModelDb walk unchanged, so v0.113.0 replays decode with the v0.113.1 tables (mcr_parser.TABLES_BY_VERSION)"
+  },
+  "data_artifacts": "cards/relics/potions/enchantments/encounters censuses byte-identical to v0.113.0 (data/censuses/v0.113.1/); canonical vars, the DLL content manifest and the card-pool census differ only in RVAs and provenance",
+  "tracked_artifact_policy": {
+    "combat_admission": "pending for v0.113.1; the authority is sim/builds.json (#1258, I11), not this file",
+    "engine": "sim/v0.113.0/engine moved forward in place to sim/v0.113.1/engine (Sean, 2026-11-14); v0.113.0 has no crate of its own",
+    "triage": "complete for admission criterion 2"
+  },
+  "verdict_counts": {
+    "no_behaviour": 1,
+    "presentation": 27,
+    "combat": 5,
+    "no_combat": 11
+  },
+  "body_classification": [
+    {
+      "kind": "changed",
+      "method": "Models.Cards.ShowOff::OnUpgrade",
+      "verdict": "no_behaviour",
+      "disposition": "v0.113.0 OnUpgrade was DynamicVars['AimPower'].UpgradeValueBy(0m) (IL_0021-IL_003b); v0.113.1 deletes the call. An upgrade by zero changes no value, so nothing a combat or the viewer reads moves"
+    },
+    {
+      "kind": "changed",
+      "method": "Models.Dread.Dominions.InsatiableDominion::get_ExtraHoverTips",
+      "verdict": "presentation",
+      "disposition": "hover-tip list only"
+    },
+    {
+      "kind": "changed",
+      "method": "Models.Powers.StretchPower::BeforeCardPlayed",
+      "verdict": "combat",
+      "disposition": "modeled: engine::stretch::gains_block, block_additive and before_card_played (sim/v0.113.1/engine/src/engine/stretch.rs); witnesses stretch_tracks_an_adroit_enchanted_card_since_v0_113_1 and stretch_without_a_card_play_adds_only_to_a_card_that_gains_block"
+    },
+    {
+      "kind": "changed",
+      "method": "Models.Powers.StretchPower::ModifyBlockAdditive",
+      "verdict": "combat",
+      "disposition": "modeled: engine::stretch::gains_block, block_additive and before_card_played (sim/v0.113.1/engine/src/engine/stretch.rs); witnesses stretch_tracks_an_adroit_enchanted_card_since_v0_113_1 and stretch_without_a_card_play_adds_only_to_a_card_that_gains_block"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.HoverTips.NHoverTipSet/MethodName::.cctor",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.HoverTips.NHoverTipSet::GetGodotMethodList",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.HoverTips.NHoverTipSet::HasGodotClassMethod",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.HoverTips.NHoverTipSet::InvokeGodotClassMethod",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.HoverTips.NHoverTipSet::SetAlignment",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Potions.NPotionHolder/PropertyName::.cctor",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Potions.NPotionHolder::GetGodotClassPropertyValue",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Potions.NPotionHolder::GetGodotPropertyList",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Potions.NPotionHolder::OnFocus",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Potions.NPotionHolder::RemoveUsedPotion",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Screens.Bestiary.NBestiary::PlayMoveAnim",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Screens.CardLibrary.NCardLibrary::OnSubmenuOpened",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground/PropertyName::.cctor",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::GetGodotClassPropertyValue",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::GetGodotPropertyList",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::RestoreGodotObjectData",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::SaveGodotObjectData",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::SetGodotClassPropertyValue",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.Backgrounds.NKaiserCrabBossBackground::_Ready",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.NImpaledArrowVfx::ImpaleArrowIntoSpineSlots",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.Vfx.NImpaledArrowVfx::_Ready",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.CloudSaveStore/<OverwriteCloudWithLocalDirectory>d__#::MoveNext",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.CloudSaveStore/<SyncCloudToLocalDirectory>d__#::MoveNext",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.CloudSaveStore/<WriteFileAsync>d__#::MoveNext",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.CloudSaveStore::ShouldSyncFileToCloud",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.CloudSaveStore::WriteFile",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.CloudSaveStore::WriteFile",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.Managers.RunHistorySaveManager::GetHistoryCount",
+      "verdict": "no_combat",
+      "disposition": "run-history listing now keeps files ending in '.run' (IsRunHistoryFile) instead of dropping '.backup'; the uploader reads .run files from disk and calls none of these"
+    },
+    {
+      "kind": "changed",
+      "method": "Saves.Managers.RunHistorySaveManager::LoadAllRunHistoryNames",
+      "verdict": "no_combat",
+      "disposition": "run-history listing now keeps files ending in '.run' (IsRunHistoryFile) instead of dropping '.backup'; the uploader reads .run files from disk and calls none of these"
+    },
+    {
+      "kind": "changed",
+      "method": "Nodes.TopBar.NTopBarBossIcon::OnFocus",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "added",
+      "method": "Models.EnchantmentModel::get_GainsBlock",
+      "verdict": "combat",
+      "disposition": "modeled: engine::stretch::gains_block, block_additive and before_card_played (sim/v0.113.1/engine/src/engine/stretch.rs); witnesses stretch_tracks_an_adroit_enchanted_card_since_v0_113_1 and stretch_without_a_card_play_adds_only_to_a_card_that_gains_block"
+    },
+    {
+      "kind": "added",
+      "method": "Models.Enchantments.Adroit::get_GainsBlock",
+      "verdict": "combat",
+      "disposition": "modeled: engine::stretch::gains_block, block_additive and before_card_played (sim/v0.113.1/engine/src/engine/stretch.rs); witnesses stretch_tracks_an_adroit_enchanted_card_since_v0_113_1 and stretch_without_a_card_play_adds_only_to_a_card_that_gains_block"
+    },
+    {
+      "kind": "added",
+      "method": "Models.MonsterModel::BeforeAnimPlayedInCompendium",
+      "verdict": "presentation",
+      "disposition": "compendium animation hook; not called in combat"
+    },
+    {
+      "kind": "added",
+      "method": "Models.Monsters.SoulNexus::BeforeAnimPlayedInCompendium",
+      "verdict": "presentation",
+      "disposition": "compendium animation hook; not called in combat"
+    },
+    {
+      "kind": "added",
+      "method": "Models.Powers.StretchPower::GainsBlock",
+      "verdict": "combat",
+      "disposition": "modeled: engine::stretch::gains_block, block_additive and before_card_played (sim/v0.113.1/engine/src/engine/stretch.rs); witnesses stretch_tracks_an_adroit_enchanted_card_since_v0_113_1 and stretch_without_a_card_play_adds_only_to_a_card_that_gains_block"
+    },
+    {
+      "kind": "added",
+      "method": "Nodes.HoverTips.NHoverTipSet::SetAlignmentBelow",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "added",
+      "method": "Nodes.Potions.NPotionHolder::get_HoverTipPosition",
+      "verdict": "presentation",
+      "disposition": "Godot node (UI, VFX, bestiary, card library, top bar); not simulated"
+    },
+    {
+      "kind": "added",
+      "method": "Saves.CloudSaveStore::DeleteStaleLocalOnlyFileFromCloud",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    },
+    {
+      "kind": "added",
+      "method": "Saves.Managers.RunHistorySaveManager::IsRunHistoryFile",
+      "verdict": "no_combat",
+      "disposition": "run-history listing now keeps files ending in '.run' (IsRunHistoryFile) instead of dropping '.backup'; the uploader reads .run files from disk and calls none of these"
+    },
+    {
+      "kind": "removed",
+      "method": "Saves.CloudSaveStore::DeleteStaleBackupFromCloud",
+      "verdict": "no_combat",
+      "disposition": "Steam cloud sync of local files (stale local-only files are now deleted from the cloud)"
+    }
+  ]
+}

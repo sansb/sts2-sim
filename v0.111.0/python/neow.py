@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sts2_rng import (GAME_BUILD_V0_109, GAME_BUILD_V0_113_0, MASK64, Rng,
+from sts2_rng import (GAME_BUILD_V0_109, GAME_BUILDS_V0_113, MASK64, Rng,
                       deterministic_hash_code_v109, seeding_scheme)
 
 # ---------------------------------------------------------------------------
@@ -115,7 +115,7 @@ ALL_CHARACTER_COUNT_V0_113 = 6
 
 def _character_gates(build: str) -> tuple[tuple[str, ...], int]:
     """(gated character epochs, ModelDb.AllCharacters count) for a build."""
-    if build == GAME_BUILD_V0_113_0:
+    if build in GAME_BUILDS_V0_113:
         return CHARACTER_UNLOCK_EPOCHS_V0_113, ALL_CHARACTER_COUNT_V0_113
     return CHARACTER_UNLOCK_EPOCHS, ALL_CHARACTER_COUNT
 
@@ -275,13 +275,13 @@ def generate_neow_options(seed_string: str, *,
     into its own method (RVA 0xd626c). Both are refused below.
     ``game_mode`` is read only for v0.113.0.
     """
-    if build == GAME_BUILD_V0_113_0 and game_mode.lower() != "standard":
+    if build in GAME_BUILDS_V0_113 and game_mode.lower() != "standard":
         # The save records GameMode, not RunState.RunModels, so the link
         # between GameMode.Blitz and a BlitzRunModel is unread; Blitz also
         # filters RelicLists.notAllowedInBlitz in RelicModel::IsAllowed.
         # Daily and Dread have not been checked against this body.
         raise NotImplementedError(
-            f"game mode {game_mode!r} on v0.113.0: Neow returns the Blitz "
+            f"game mode {game_mode!r} on {build}: Neow returns the Blitz "
             "option when a BlitzRunModel is present (GenerateInitialOptions "
             "IL_000c), and RelicModel::IsAllowed filters "
             "RelicLists.notAllowedInBlitz when GameMode is Blitz; only "

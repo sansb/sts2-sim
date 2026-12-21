@@ -1,0 +1,27 @@
+{
+  "v0114_punch_of_joy_plus_three_sadness": {
+    "character": "Fool",
+    "relics": [],
+    "encounter": "TOADPOLES_WEAK",
+    "deck": ["PUNCH_OF_JOY+", "SADNESS", "SADNESS", "SADNESS", "PUNCH_OF_JOY", "DEFEND_FOOL", "DEFEND_FOOL", "DEFEND_FOOL", "DEFEND_FOOL"],
+    "script": [
+      ["energy", 9],
+      ["arrange", {"hand": ["PUNCH_OF_JOY+", "SADNESS", "SADNESS", "SADNESS", "PUNCH_OF_JOY"], "draw": ["DEFEND_FOOL", "DEFEND_FOOL", "DEFEND_FOOL", "DEFEND_FOOL"]}],
+      ["snap", "root"],
+      ["play", "PUNCH_OF_JOY+", 1],
+      ["play", "PUNCH_OF_JOY", 2]
+    ]
+  },
+  "v0114_punch_of_joy_plus_interleaved_sadness": {
+    "character": "Fool",
+    "relics": [],
+    "encounter": "TOADPOLES_WEAK",
+    "deck": ["SADNESS", "DEFEND_FOOL", "SADNESS", "PUNCH_OF_JOY+", "SADNESS", "DEFEND_FOOL", "SADNESS", "DEFEND_FOOL", "DEFEND_FOOL"],
+    "script": [
+      ["energy", 9],
+      ["arrange", {"hand": ["SADNESS", "DEFEND_FOOL", "SADNESS", "PUNCH_OF_JOY+", "SADNESS", "DEFEND_FOOL", "SADNESS"], "draw": ["DEFEND_FOOL", "DEFEND_FOOL"]}],
+      ["snap", "root"],
+      ["play", "PUNCH_OF_JOY+", 1]
+    ]
+  }
+}

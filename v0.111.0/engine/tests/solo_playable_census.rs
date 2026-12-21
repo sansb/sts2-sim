@@ -283,7 +283,9 @@ fn a_lone_owner_who_dies_with_hammer_time_live_still_reloads() {
     }
     assert!(state.history.over && state.hp <= 0, "the Toadpoles win");
     let doc = HotBoundary::try_to_canonical(&state, &catalog).unwrap();
-    assert_eq!(doc.player.get("hammer_time"), Some(&1.into()));
+    // The dead owner's Hammer Time goes with its other powers (#4513): the
+    // corpse holds no power, and it still reloads.
+    assert_eq!(doc.player.get("hammer_time"), None);
     let reloaded_catalog = HotBoundary::catalog_from_canonical(&doc).unwrap();
     let reloaded = HotBoundary::from_canonical(&doc, &reloaded_catalog).unwrap();
     assert_eq!(

@@ -116,6 +116,22 @@ Archived versions:
   encounter, RNG/relic, Inky, and shared-combat remodels under
   #1215/#1216/#1218/#1222/#1217. Exact v0.111.0 combat is admitted with the
   archive remaining its immutable provenance source.
+- `v0.111.1/` — archived 2026-11-24 (commit cc1f9462, built
+  2026-11-13T12:26:17-08:00, main assembly hash 491555337,
+  `release_info.json` sha256
+  `389b93f84fff6f44e2c995e9b9f3fa3e5d97c1edf0de58f956cf40b253d23c3a`,
+  `sts2.dll` sha256
+  `0dba5816282c6483d9305032acbe1a9be1e5e31b505421834ef7d1e786c19abf`).
+  Archived by `archive_build.py --archive` from the default (public) Steam
+  branch on the CI Mac mini, while the beta branch was on v0.113.1. The
+  runtime subtree is 206 files and 110,898,550 bytes; against v0.111.0 only
+  `sts2.dll` differs, at the same size. The normalized
+  `compare_managed_assemblies.py` scan against v0.111.0 found the same
+  universe (TypeDef 9,760, Field 41,712, MethodDef 51,602, parsed RVA bodies
+  50,816, zero parse errors) and no added, removed or changed types, fields,
+  methods or bodies, raw or ordinal-erased. Only the module MVID differs, so
+  this is a rebuild of v0.111.0 with no semantic IL change. Nothing is
+  certified or admitted against this build yet.
 - `v0.113.0/` — archived 2026-11-13 (commit 16ac0fe3, built
   2026-11-12T18:09:24+00:00, main assembly hash -1193471172,
   `release_info.json` sha256
@@ -130,8 +146,81 @@ Archived versions:
   bodies 50,816 -> 55,445, with zero parse errors on both assemblies. It
   classified 704 removed / 1,647 added types, 5,398 removed / 9,473 added
   fields, 3,717 removed / 8,370 added methods, and 3,710 removed / 8,339
-  added / 3,817 changed normalized bodies, several times the v0.111.0 delta.
+  added / 2,633 changed bodies. Paired by ordinal-erased name (#4182), the
+  bodies are 531 removed / 4,994 added / 1,987 changed, with 2,863 that only
+  renumbered. The first scan reported 3,817 changed bodies because five
+  token-carrying opcodes went unresolved; #4182 fixed the scanner.
   The added models include a new character (`Fool`) with about 121 cards,
   17 relics, 3 potions, 2 monsters (`ByrdineMonster`, `Wuppy`), 5 events,
   41 powers and a new `Models.Dread` namespace. The version-impact triage
-  has not been done yet; nothing is certified or admitted against this build.
+  (`sim/meta/version-impact/v0.113.0.json`, per-type verdicts in
+  `v0.113.0-classification.json`) classified every changed body; the gaps
+  it found are filed under #4181. Nothing is certified or admitted against
+  this build yet.
+- `v0.113.1/` — archived 2026-11-15 UTC (commit d09d48e5, built
+  2026-11-14T02:31:11+00:00, main assembly hash -1414792094,
+  `release_info.json` sha256
+  `6446ec25e4f2ee9fba348378b0a036710dec673c37b52d595c67f274c98b988a`,
+  `sts2.dll` sha256
+  `a671e9efb86a7b80405133105665867b053c787670d475b4347cf5ccc15cb5fb`).
+  Archived by `archive_build.py --archive` from the installed Steam build;
+  the runtime subtree is 206 files and 112,229,133 bytes. A patch: the normalized
+  `compare_managed_assemblies.py` scan against v0.113.0 covered TypeDef
+  10,703 -> 10,704, Field 45,787 -> 45,791, MethodDef 56,255 -> 56,263 and
+  parsed RVA bodies 55,445 -> 55,453, with zero parse errors on both
+  assemblies. Paired by ordinal-erased name, the bodies are 1 removed / 9
+  added / 34 changed, with 46 that only renumbered. The one combat change is
+  Stretch's new `GainsBlock` (the card's or its enchantment's; Adroit is the
+  only enchantment that gains block); the rest is UI, cloud sync and the
+  run-history file filter. The ModelDb walk is unchanged (modelIdHash
+  `0x6834a6a5` on both builds). The triage is
+  `sim/meta/version-impact/v0.113.1.json`. The engine moved forward from
+  `sim/v0.113.0/engine` to `sim/v0.113.1/engine` rather than forking. Nothing
+  is certified or admitted against this build yet.
+- `v0.114.0/` — archived 2026-11-25 UTC (commit a7b9a9c0, built
+  2026-11-25T01:08:25+00:00, main assembly hash 539816144,
+  `release_info.json` sha256
+  `07d0e47e32200265a098c338fabe336b635b1ac9a0df43807ffb45ac757372ee`,
+  `sts2.dll` sha256
+  `ae309f852fb69204a59c04b7b5af63acc839829c65c1349777621ce616e65310`).
+  Archived by `archive_build.py --archive` from the installed Steam build
+  (public-beta, Steam build 26909018), about three hours after it shipped. The
+  runtime subtree is 206 files and 112,318,147 bytes; against v0.113.1 only
+  `sts2.dll` and `sts2.xml` differ. The normalized
+  `compare_managed_assemblies.py` scan against v0.113.1 covered TypeDef
+  10,704 -> 10,736, Field 45,791 -> 45,943, MethodDef 56,263 -> 56,515 and
+  parsed RVA bodies 55,453 -> 55,700, with zero parse errors on both
+  assemblies. Paired by ordinal-erased name, the bodies are 101 removed / 346
+  added / 382 changed, with 715 that only renumbered. Combat changes reach the
+  shared damage path (`CreatureCmd.Damage` now builds `DamageResults`), add a
+  `BeforeActEntered` hook, and rebalance about 60 Fool cards (Optimism and Twin
+  Shot added, Rapid Shot removed). The ModelDb walk changed (modelIdHash
+  `0x6834a6a5` -> `0xca7a6b67`), and the run save schema moves 21 -> 22. The
+  scan is `sim/meta/version-impact/v0.114.0.json`; its classification is still
+  owed. Nothing is certified or admitted against this build yet.
+- `v0.115.0/` — archived 2026-12-11 UTC (commit 5b7e59a8, built
+  2026-12-10T22:46:58+00:00, main assembly hash -591696300,
+  `release_info.json` sha256
+  `9041a67ab475b4fc8ce314bb46f723fd21c2aa039677258a783695c59ad0ba89`,
+  `sts2.dll` sha256
+  `370a9fc5e3067839d4007b17d976cdb27a4f6ae9f9aa6714471c1ca5db77f76d`).
+  Archived by `archive_build.py --archive` from the installed Steam build on
+  the day it shipped, on the laptop; the Mac mini's copy was made by hand from
+  its own install the same day (the tool saw the index row and copied
+  nothing, #4728), byte-identical and `--check` green. The runtime subtree is
+  206 files and 112,668,538 bytes (v0.114.0: 206 files, 112,318,147 bytes);
+  against v0.114.0 only `sts2.dll` and `sts2.xml` differ. The ModelDb walk
+  gains one type (modelIdHash `0xca7a6b67` -> `0x20b31905`, 1,864 -> 1,865
+  entries). The normalized `compare_managed_assemblies.py` scan against
+  v0.114.0 covered TypeDef 10,736 -> 10,866, Field 45,943 -> 46,610,
+  MethodDef 56,515 -> 57,486 and parsed RVA bodies 55,700 -> 56,665, with
+  zero parse errors on both assemblies. Paired by ordinal-erased name, the
+  bodies are 224 removed / 1,131 added / 413 changed, with 1,432 that only
+  renumbered. Every one of the 1,768 is classified in
+  `sim/meta/version-impact/v0.115.0.json`: 183 combat, 83 no behaviour, 1,122
+  outside combat and 380 presentation. Combat changes reach the shared damage
+  path (results recomputed after `Hook.BeforeDamageReceived`), turn end (held
+  hook actions), the melody system (Steady Cadence's reset), about a dozen
+  powers and about 30 Fool cards; no RNG, map, Neow, reward or merchant
+  inventory body changed. Progress saves move 25 -> 27; the run save stays
+  at 22. Nothing is certified or admitted against this build yet.

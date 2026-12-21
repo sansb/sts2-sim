@@ -1,0 +1,96 @@
+{
+ "v0114_sleight_break_leg_sweep": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["LEG_SWEEP","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["LEG_SWEEP"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 3],
+   ["snap", "root"],
+   ["play", "LEG_SWEEP", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_sleight_break_leg_sweep_sleight_first": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["LEG_SWEEP","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["LEG_SWEEP"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["power", 0, "ViciousPower", 1],
+   ["block", 1, 3],
+   ["snap", "root"],
+   ["play", "LEG_SWEEP", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_sleight_break_tremble": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["TREMBLE","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["TREMBLE"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 3],
+   ["snap", "root"],
+   ["play", "TREMBLE", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_sleight_break_malaise": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["MALAISE","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["MALAISE"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["energy", 2],
+   ["power", 0, "ViciousPower", 1],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 3],
+   ["snap", "root"],
+   ["play", "MALAISE", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_sleight_break_piercing_wail": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["PIERCING_WAIL","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["PIERCING_WAIL"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 3],
+   ["block", 2, 3],
+   ["snap", "root"],
+   ["play", "PIERCING_WAIL"],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_sleight_break_knockdown": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["KNOCKDOWN","DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": ["KNOCKDOWN"], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 12],
+   ["snap", "root"],
+   ["play", "KNOCKDOWN", 1],
+   ["snap", "after"]
+  ]
+ },
+ "v0114_sleight_break_shackling_potion": {
+  "character": "Ironclad", "relics": ["HAND_DRILL"], "potions": ["SHACKLING_POTION"], "encounter": "TOADPOLES_WEAK",
+  "deck": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"],
+  "script": [
+   ["arrange", {"hand": [], "draw": ["DEFEND_IRONCLAD","DEFEND_IRONCLAD","STRIKE_IRONCLAD"], "discard": []}],
+   ["power", 0, "ViciousPower", 1],
+   ["power", 0, "SleightOfFleshPower", 5],
+   ["block", 1, 3],
+   ["block", 2, 3],
+   ["snap", "root"],
+   ["use", 0],
+   ["snap", "after"]
+  ]
+ }
+}

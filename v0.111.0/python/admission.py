@@ -113,3 +113,58 @@ def require_admitted(build: str) -> str:
             "own bundle (SOLVER_INVARIANTS.md I11 — a bundle only simulates "
             "the build it models)")
     return build
+
+
+#: Later builds whose captures this bundle's parsing layer translates for the
+#: Rust certification census (#4287), until a build forks its own
+#: ``sim/<build>/python`` (#4181 workstream B; ``eval_suite.py`` prefers that
+#: directory once it exists). An exact enumeration, never a range (I11).
+#:
+#: Translating a capture is not simulating it. ``rust_review.replay_capture_run``
+#: only re-checks the capture against its ``.run`` and copies the capture's
+#: own run out; the Rust engine roots and replays it and the census certifies
+#: it against the capture's native checksums, which is the evidence a
+#: ``pending`` build needs before it can be admitted. Requiring admission here
+#: made that evidence impossible to gather. What the translation does depend
+#: on is per-build and enumerated where it lives, and still refuses on its
+#: own: the seeding route (``sts2_rng._VERIFIED_SEEDING``, v0.113.1 by #4181)
+#: and the ``.mcr`` net-id tables (``mcr_parser.TABLES_BY_VERSION``, checked
+#: against each capture's ``modelIdHash``).
+#: v0.114.0 joins so its first captures can be censused (sim/builds.json:
+#: pending); its seeding is ``sts2_rng._VERIFIED_SEEDING`` and its tables
+#: ``mcr_parser.TABLES_BY_VERSION`` (modelIdHash 0xca7a6b67). v0.115.0 joins
+#: the same way (modelIdHash 0x20b31905).
+CAPTURE_TRANSLATION_BUILDS = ("v0.113.1", "v0.114.0", "v0.115.0")
+
+
+def require_capture_translation(build: str) -> str:
+    """Return ``build`` if this bundle may translate a capture of it, else refuse.
+
+    The bundle's own build keeps the full combat admission above, unchanged.
+    A build in ``CAPTURE_TRANSLATION_BUILDS`` is translated while the registry
+    has it ``pending`` or ``admitted``; ``revoked`` and absent builds refuse.
+    Raises ``NotImplementedError``, the same refusal shape as
+    ``require_admitted``.
+    """
+    if not isinstance(build, str) or not build.strip():
+        raise NotImplementedError(
+            f"capture translation requires an explicit game build, got "
+            f"{build!r} (SOLVER_INVARIANTS.md I11 — admission is by exact "
+            "build)")
+    build = build.strip()
+    if build == BUNDLE_BUILD:
+        return require_admitted(build)
+    if build not in CAPTURE_TRANSLATION_BUILDS:
+        raise NotImplementedError(
+            f"game build {build} is not admitted for combat semantics and "
+            f"this {BUNDLE_BUILD} bundle does not translate its captures. "
+            "Translated: "
+            f"{', '.join(CAPTURE_TRANSLATION_BUILDS) or 'none'} "
+            "(SOLVER_INVARIANTS.md I11 — refusing to mis-model)")
+    state = build_state(build)
+    if state not in ("pending", "admitted"):
+        raise NotImplementedError(
+            f"game build {build} is not admitted for combat semantics "
+            f"(registry state {state!r}); its captures are not translated "
+            "(SOLVER_INVARIANTS.md I11)")
+    return build

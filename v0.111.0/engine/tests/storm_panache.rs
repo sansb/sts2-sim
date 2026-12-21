@@ -290,8 +290,12 @@ fn nested_horn_hellraiser_owner_death_skips_later_panache_object() {
         next.monsters[1]["hp"], 92,
         "Inflame-enhanced Strike still commits after lethal Thorns"
     );
-    assert_eq!(
-        next.player["panache_instances"][0][2], 2,
-        "owner hooks deactivate inside Storm's nested Horn/Strike before later Panache"
-    );
+    // The later Panache never ran: the owner's hooks went inside the nested
+    // Horn/Strike. The corpse no longer shows its count, because the action's
+    // end removes the dead owner's Panache with every other power (#4513).
+    // The pre-strip count (the later Panache still at 2) is pinned on the
+    // engine side, `damage::corpse_strip_tests::
+    // a_nested_owner_death_leaves_the_later_panache_unrun_before_the_strip`.
+    assert!(!next.player.contains_key("panache_instances"));
+    assert!(!next.player.contains_key("panache"));
 }

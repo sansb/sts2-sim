@@ -251,7 +251,7 @@ impl TurnSearch<'_> {
                 .map(|card| (card.atom, card.flags, state.card_states.get(uid)))
         };
         let mut seen = Vec::new();
-        engine::legal_actions(state, self.catalog)
+        engine::legal_actions_without_potions(state, self.catalog)
             .into_iter()
             .filter(|action| match *action {
                 Action::UsePotion { .. } => false,
@@ -310,6 +310,10 @@ impl TurnSearch<'_> {
         let mut best: Option<(Gain, Action)> = None;
         let mut refused = None;
         for action in actions {
+            if best.is_some() && self.nodes > self.max_nodes {
+                self.truncated = true;
+                break;
+            }
             let transition = match engine::apply_action(state, self.catalog, &action) {
                 Ok(transition) => transition,
                 Err(error) => {
@@ -389,13 +393,17 @@ fn reset_timer(state: &mut HotState) {
     }
 }
 
-/// Nearest-rank percentile of an ascending slice.
+/// Symmetric nearest-rank percentile of an ascending slice: always returns an
+/// observed value, and `p` and `100 - p` index equal distances from the ends.
+/// Halfway ties (such as `p = 50` on an even-length slice) round up via
+/// `f64::round` to the upper middle value; odd sample counts (such as the
+/// default 101) have a single exact middle value.
 fn percentile(sorted: &[i64], p: f64) -> i64 {
     if sorted.is_empty() {
         return 0;
     }
-    let rank = ((p / 100.0) * sorted.len() as f64).ceil() as usize;
-    sorted[rank.clamp(1, sorted.len()) - 1]
+    let index = ((p / 100.0) * (sorted.len() - 1) as f64).round() as usize;
+    sorted[index.min(sorted.len() - 1)]
 }
 
 /// Measure `entry`'s deck against the dummy. `entry` is the save's entry
@@ -838,11 +846,35 @@ mod tests {
     }
 
     #[test]
-    fn percentiles_are_nearest_rank() {
+    fn percentiles_are_symmetric_nearest_rank() {
         let values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-        assert_eq!(percentile(&values, 10.0), 1);
-        assert_eq!(percentile(&values, 50.0), 5);
+        assert_eq!(percentile(&values, 10.0), 2);
+        assert_eq!(percentile(&values, 25.0), 3);
+        // Even-length halfway tie (0.5 * 9 = 4.5) rounds up to the upper middle value.
+        assert_eq!(percentile(&values, 50.0), 6);
+        assert_eq!(percentile(&values, 75.0), 8);
         assert_eq!(percentile(&values, 90.0), 9);
+        assert_eq!(percentile(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 50.0), 6);
+        assert_eq!(percentile(&[7], 10.0), 7);
+        assert_eq!(percentile(&[7], 90.0), 7);
         assert_eq!(percentile(&[], 50.0), 0);
+    }
+
+    #[test]
+    fn node_budget_stops_ancestor_siblings_after_hitting_cap() {
+        let mut req: Value = serde_json::from_str(&request("damage", 2, 2)).unwrap();
+        req["max_nodes_per_turn"] = json!(5);
+        let report = ok(&serve(&req.to_string()));
+        assert_eq!(report["refused"], 0, "{report}");
+        assert!(
+            report["search"]["truncated_turns"].as_u64().unwrap() > 0,
+            "{report}"
+        );
+        // Once over budget, ancestor loops break as soon as they hold a line,
+        // so node expansion stays tightly bounded near max_nodes_per_turn.
+        assert!(
+            report["search"]["max_nodes"].as_u64().unwrap() <= 16,
+            "{report}"
+        );
     }
 }

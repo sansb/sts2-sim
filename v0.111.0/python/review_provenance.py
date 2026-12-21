@@ -430,12 +430,28 @@ def _selected_encounter_id(
     return f"ENCOUNTER.{value}" if isinstance(value, str) and value else None
 
 
+# Player-side pet creatures serialized in NetFullCombatState::FromRun
+# (v0.115.0 sts2.dll RVA 0x136084, IL_00e3..0125) with monster_id set and
+# player_id null, while `.run` room.monster_ids lists only enemy monsters.
+# Exhaustive across v0.111.0-v0.115.0 (OstyCmd::Summon + every
+# RelicModel::get_AddsPet override).
+_PLAYER_PET_MONSTERS = frozenset((
+    "OSTY",
+    "BYRDINE_MONSTER",
+    "BYRDPIP",
+    "PAELS_LEGION",
+    "WUPPY",
+))
+
+
 def _replay_monsters(replay: dict[str, Any]) -> Counter[str]:
     try:
         creatures = replay["checksums"][0]["full_state"]["creatures"]
     except (KeyError, IndexError, TypeError):
         return Counter()
     return Counter(
-        item["monster_id"].removeprefix("MONSTER.")
+        mid
         for item in creatures
-        if isinstance(item, dict) and isinstance(item.get("monster_id"), str))
+        if isinstance(item, dict) and isinstance(item.get("monster_id"), str)
+        and (mid := item["monster_id"].removeprefix("MONSTER."))
+        not in _PLAYER_PET_MONSTERS)

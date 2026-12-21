@@ -52,10 +52,10 @@ those skips into failures when you want hard evidence (what a reviewer and the
 game-update runbook should use).
 
 Run it under an interpreter that has `dnfile`/`dncil` — on this Mac
-`python3.12`, not the rotating `python3` (3.14, no dnfile)::
+`python3.15`, not the rotating `python3` (3.14, no dnfile)::
 
-    python3.12 sim/v0.111.0/engine/tools/test_dll_content_source.py
-    python3.12 sim/v0.111.0/engine/tools/test_dll_content_source.py \\
+    python3.15 sim/v0.111.0/engine/tools/test_dll_content_source.py
+    python3.15 sim/v0.111.0/engine/tools/test_dll_content_source.py \\
         --require-dll
 """
 

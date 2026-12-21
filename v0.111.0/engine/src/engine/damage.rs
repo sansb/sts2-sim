@@ -4101,12 +4101,19 @@ fn commit_monster_damage(
         unblocked: hp_lost_int,
         hp: hp_after,
     });
+    // v0.111.0 `Creature::LoseHpInternal` (`0x11d5b8` IL_004c-IL_0068) clamps
+    // `CurrentHp = max(0, CurrentHp - clampedLoss)` and records
+    // `DamageResult.UnblockedDamage = oldHp - CurrentHp`.
+    // `DamageResult::get_TotalDamage` (`0x11deb0` IL_0001-IL_000e) returns
+    // `BlockedDamage + UnblockedDamage` (excluding overkill), which Reaper Form
+    // reads during `AfterDamageGiven`.
+    let unblocked_int = hp_lost_int.min(hp_before.max(0));
     if let Some(results) = observation.result_sink {
         results.push(AttackDamageResult {
             target,
             receiver_uid: uid,
             total_damage: blocked_int
-                .checked_add(hp_lost_int.min(hp_before))
+                .checked_add(unblocked_int)
                 .ok_or_else(|| overflow("attack result total damage"))?,
             overkill_damage: hp_lost_int.saturating_sub(hp_before).max(0),
             was_target_killed: hp_lost_int >= hp_before,
@@ -4120,7 +4127,7 @@ fn commit_monster_damage(
         hp_after,
         block_broken,
         blocked_int,
-        hp_lost_int,
+        hp_lost_int: unblocked_int,
         powered,
         source_uid: observation.source_uid,
         dealer: observation.dealer,
@@ -7772,79 +7779,10 @@ fn resolve_player_lethal_with_catalog(
         monster.misery_debuff_order.remove_all(MiseryToken::Shrink);
         note_power(events, Subject::Monster(monster.uid), PowerId::Shrink, 0);
     }
-    if state.powers.value(PowerId::PlayerShrink) > 0 {
-        state.powers.set(PowerId::PlayerShrink, SlotWire::Int, 0);
-        note_power(events, Subject::Player, PowerId::PlayerShrink, 0);
-    }
-    // CoveredPower is ordinary owner-death-removed state. Intercept retains
-    // only the surviving remote Player key, if any.
-    let covered = state.fanouts.intercept_covered_mask() & !0b01;
-    let written = state.fanouts.set_intercept_covered_mask(covered);
-    debug_assert!(written);
     // A post-body Corrupted hit can kill the player after an enemy's
     // terminal transition. Actual-death listeners still run in that case.
     super::cards::physical_cards_after_actual_death(state)?;
-    // RemoveAllPowersAfterDeath0x11dbac runs at Kill IL04f1 before
-    // live-pet cleanup. Without Illusion's global veto, ordinary Type1
-    // NecroMastery is gone before the pet's HPChanged callback.
-    if !illusion_veto_reachable && state.powers.value(PowerId::NecroMastery) != 0 {
-        state.powers.set(PowerId::NecroMastery, SlotWire::Int, 0);
-        note_power(events, Subject::Player, PowerId::NecroMastery, 0);
-    }
-    // The same native RemoveAllPowersAfterDeath pass detaches each represented
-    // Type1 reset listener before Player.DeactivateHooks. IllusionPower's
-    // 0xa3a80 veto skips this detach globally; preserve the ledger in that
-    // case even though the final deactivation makes every retained hook inert.
-    if !illusion_veto_reachable {
-        for power in [
-            PowerId::Genesis,
-            PowerId::StarNextTurn,
-            PowerId::EnergyNextTurn,
-            PowerId::LightningRod,
-            PowerId::Spinner,
-        ] {
-            if state.powers.value(power) != 0 {
-                state.powers.set(power, SlotWire::Int, 0);
-                note_power(events, Subject::Player, power, 0);
-            }
-            match power {
-                PowerId::Genesis | PowerId::StarNextTurn => {
-                    state.fanouts.unregister_star_energy_reset(power);
-                }
-                PowerId::LightningRod => {
-                    state
-                        .orbs
-                        .unregister_reset_power(crate::hot::OrbResetPower::LightningRod);
-                    state.fanouts.unregister_after_energy_reset(
-                        crate::hot::AfterEnergyResetPower::LightningRod,
-                    );
-                }
-                PowerId::Spinner => {
-                    state
-                        .orbs
-                        .unregister_reset_power(crate::hot::OrbResetPower::Spinner);
-                    state
-                        .fanouts
-                        .unregister_after_energy_reset(crate::hot::AfterEnergyResetPower::Spinner);
-                }
-                PowerId::EnergyNextTurn => state.fanouts.unregister_after_energy_reset(
-                    crate::hot::AfterEnergyResetPower::EnergyNextTurn,
-                ),
-                _ => unreachable!("owner-death reset listener is closed"),
-            }
-        }
-        if state.fanouts.radiance() != 0 {
-            state.fanouts.set_radiance(0);
-        }
-        // `AmbergrisPower` keeps the `PowerModel` default
-        // (`ShouldPowerBeRemovedAfterOwnerDeath` RVA `0x840dd` returns true),
-        // so the dead owner's owed extra turns go with the rest (#3756).
-        state.fanouts.set_ambergris(0);
-        state
-            .fanouts
-            .unregister_after_energy_reset(crate::hot::AfterEnergyResetPower::Radiance);
-        state.normalize_after_energy_reset_order_if_unique();
-    }
+    strip_player_powers_after_death(state, events)?;
     // Native Kill0x3ebe90 IL06a2–06a7 clears OrbQueue before the pet. A
     // suspended Channel resumes against capacity0, so TryEnqueue fails;
     // preventers returned above and deliberately preserve the live queue.
@@ -7873,6 +7811,613 @@ fn resolve_player_lethal_with_catalog(
     state.history.over = true;
     events.push(Event::CombatOver { player_won: false });
     Ok(false)
+}
+
+/// Whether the player's `power` is a native Type 2 power that is not an
+/// `ITemporaryPower`: the only kind Illusion's veto lets a death remove
+/// ([`strip_dead_player_powers_at_action_end`], #4513).
+///
+/// Each arm is the `PowerId` of a native type whose `get_Type` returns
+/// `ldc.i4.2` in the v0.111.0 `sts2.dll` (`9cb4f1ad…fbf12b4`,
+/// `--method get_Type`). The `*Fresh` flags and Smoggy's `SmogLock` are the
+/// engine's private parts of the power before them. Every other `get_Type` is
+/// a constant 1, except the three `Temporary*Power` bases (`0xa95cc`,
+/// `0xa9843`, `0xa9ac3`), whose sign picks the type. Those and their
+/// subclasses are the whole `ITemporaryPower` family in this build (the
+/// `InterfaceImpl` table; it has no `TemporaryThornsPower`), so the engine's
+/// `TempStrength`, `TempDexterity`, `temp_strength` and `temp_focus` are kept
+/// whatever their sign.
+const fn player_power_is_permanent_debuff(power: PowerId) -> bool {
+    matches!(
+        power,
+        PowerId::BiasedCognition // 0x9fc38
+            | PowerId::BorrowedTime // 0x9fea3
+            | PowerId::ChainsOfBinding // 0xa034b
+            | PowerId::Conqueror // 0xa08a2
+            | PowerId::Debilitate // 0xa1485
+            | PowerId::Demise // 0xa15cc
+            | PowerId::Disintegration // 0xa187a
+            | PowerId::Doom // 0xa18db
+            | PowerId::Hang // 0xa329b
+            | PowerId::HexPower // 0xa3742
+            | PowerId::Knockdown // 0xa44cd
+            | PowerId::MindRot // 0xa49f7
+            | PowerId::Neurosurge // 0xa4d3b
+            | PowerId::NoBlock // 0xa4e7a
+            | PowerId::NoDraw // 0xa4f20
+            | PowerId::Oblivion // 0xa51af
+            | PowerId::PlayerFrail // FrailPower 0xa28e7
+            | PowerId::PlayerFrailFresh
+            | PowerId::PlayerShrink // ShrinkPower 0xa7653
+            | PowerId::PlayerVuln // VulnerablePower 0xaae2a
+            | PowerId::PlayerVulnFresh
+            | PowerId::PlayerWeak // WeakPower 0xaaf95
+            | PowerId::PlayerWeakFresh
+            | PowerId::Poison // 0xa5d53
+            | PowerId::Shriek // 0xa75d7
+            | PowerId::Shrink // 0xa7653
+            | PowerId::SicEm // 0xa793c
+            | PowerId::Sloth // 0xa7cbf
+            | PowerId::Slow // 0xa7d5b
+            | PowerId::Smoggy // 0xa7fab
+            | PowerId::SmoggyFresh
+            | PowerId::SmogLock
+            | PowerId::Strangle // 0xa87bf
+            | PowerId::Tainted // 0xa928f
+            | PowerId::Tangled // 0xa9313
+            | PowerId::Tender // 0xa9d3b
+            | PowerId::TheGambit // 0xa9f6b
+            | PowerId::Vuln // VulnerablePower 0xaae2a
+            | PowerId::Vulnerable // 0xaae2a
+            | PowerId::WasteAway // 0xaaf57
+            | PowerId::Weak // 0xaaf95
+            | PowerId::WraithForm // 0xab19f
+    )
+}
+
+/// The part of the dead player's `Creature::RemoveAllPowersAfterDeath` that
+/// the rest of the death reads, run where native runs it (#4513).
+///
+/// v0.111.0 `sts2.dll` (`9cb4f1ad…fbf12b4`). It runs in the `Kill`
+/// (`<KillWithoutCheckingWinCondition>d__15` `0x3ebe90` IL_04f1, with each
+/// removed power's `AfterRemoved` at IL_0512-IL_058b), after the
+/// `AfterDeath` hook (IL_03bc) and before the OrbQueue clear (IL_06a2-IL_06a7)
+/// and `Player.DeactivateHooks` (IL_072d). Unlike v0.114.0, this build's
+/// `Kill` never defers the strip: it has no `IsAttacking` test, so a player
+/// killed inside their own attack is stripped here too. Illusion's veto is
+/// read when the strip runs, as `RemoveAllPowersAfterDeath` reads it.
+///
+/// Native removes every power here ([`strip_dead_player_powers_at_action_end`]
+/// cites the IL). The engine removes here only what is read before the
+/// action ends:
+///
+/// * Shrink, the reset listeners, Necro Mastery (before the live pet's
+///   `Kill` at IL_06ca) and the dead player's own Covered, as before #4513.
+/// * Dampen's `AfterRemoved`, because its `CardCmd.Upgrade` reads whether the
+///   combat is ending at this point
+///   ([`super::cards::remove_dampen_after_owner_death`]).
+///
+/// Every other power stays until the action ends. The engine's own walks that
+/// were running when the player died (side end, turn start) read their
+/// listeners' carriers and ledgers to stop, and skip a dead owner's rows. A
+/// native write to a power after the strip lands on the removed object, which
+/// the corpse no longer holds, so stripping at the action's end leaves the
+/// corpse native leaves.
+fn strip_player_powers_after_death(
+    state: &mut HotState,
+    events: &mut Vec<Event>,
+) -> Result<(), EngineRefusal> {
+    let illusion_veto_reachable = illusion_removal_veto_in_combat(state);
+    if state.powers.value(PowerId::PlayerShrink) > 0 {
+        // Type 2 (`ShrinkPower::get_Type` `0xa7653`), so the veto lets it go.
+        state.powers.set(PowerId::PlayerShrink, SlotWire::Int, 0);
+        note_power(events, Subject::Player, PowerId::PlayerShrink, 0);
+    }
+    super::cards::remove_dampen_after_owner_death(state)?;
+    if !illusion_veto_reachable {
+        strip_player_covered_and_reset_listeners_after_death(state, events);
+    }
+    Ok(())
+}
+
+/// The rest of the dead player's `Creature::RemoveAllPowersAfterDeath`, with
+/// each removed power's `AfterRemoved`, at the end of the action that killed
+/// the player (#4513, the v0.111.0 port of #4502).
+///
+/// [`strip_player_powers_after_death`] has already removed what the rest of
+/// the death reads. The state is terminal from here: every later action
+/// refuses with [`EngineRefusal::CombatOver`]. So this is where the corpse
+/// is made the one native leaves.
+///
+/// # What a death removes
+///
+/// Read from the v0.111.0 `sts2.dll` (`9cb4f1ad…fbf12b4`) with
+/// `sim/v0.111.0/python/tools/dump_il.py`:
+///
+/// * `Creature::RemoveAllPowersAfterDeath` (`0x11dbac`) passes the powers
+///   its filter `<RemoveAllPowersAfterDeath>b__136_0` (`0x3dad34`) selects
+///   to `RemoveAllPowersInternalExcept` (`0x11db40`) as the ones to keep
+///   (IL_0008-IL_002c). That calls `RemoveInternal` on every other power
+///   (IL_001c-IL_0039) and returns them. `PowerModel::RemoveInternal`
+///   (`0x84048`) raises `Removed` and drops the power, and no hook. The
+///   `Kill` (`<KillWithoutCheckingWinCondition>d__15` `0x3ebe90`) then
+///   awaits each returned power's `AfterRemoved` in list order
+///   (IL_0512-IL_058b).
+/// * The filter keeps a power whose own `ShouldPowerBeRemovedAfterOwnerDeath`
+///   is false (IL_0002-IL_0007), or one that `Hook.ShouldPowerBeRemovedOnDeath`
+///   (`0x106a34`) vetoes (IL_000a-IL_0012).
+/// * `PowerModel::ShouldPowerBeRemovedAfterOwnerDeath` (`0x840dd`) is true.
+///   Seven types override it with `ldc.i4.0`: Adaptable (`0x9f616`), Die For
+///   You (`0xa186f`), Minion (`0xa4a4b`), Painful Stabs (`0xa5561`), Reattach
+///   (`0xa6669`), Steam Eruption (`0xa860c`) and the test type
+///   MockInvincibleOnDeath (`0xab4b0`). None is the player's: Adaptable,
+///   Minion, Painful Stabs, Reattach and Steam Eruption are monster powers,
+///   and Die For You sits on Osty, whose state is outside `HotState::powers`.
+/// * The hook's one non-default listener is
+///   `IllusionPower::ShouldPowerBeRemovedOnDeath` (`0xa3a80`), live while a
+///   Parafright or Eye With Teeth is on the roster
+///   ([`illusion_removal_veto_in_combat`]). It lets a power go only when it
+///   is Type 2 (IL_0001-IL_0008) and not an `ITemporaryPower`
+///   (IL_000a-IL_0016). That test is [`player_power_is_permanent_debuff`].
+///
+/// So without the veto every player power goes. With it, only the permanent
+/// debuffs go, and the buffs and temporary powers stay on the corpse. The
+/// native witnesses are `tests/native/v0111_corpse_strip/`.
+///
+/// The engine holds a player power in [`HotState::powers`], in one of the
+/// side fields below, or as per-object records, and keeps each listener's
+/// place in a ledger ([`strip_player_power_ledgers_after_death`]). Each is
+/// written only when it holds something.
+///
+/// # The `AfterRemoved` bodies
+///
+/// Of the `--method AfterRemoved` overrides, these write state the engine
+/// holds for a player power:
+///
+/// * Hex (`0xa3868`) and Ringing (`0xa6bd8`) clear their own affliction
+///   from every card (IL_0036 `isinst Hexed`, IL_004a `isinst Ringing`)
+///   through `CardCmd.ClearAffliction` (`0x12fd90`), which has no ending
+///   gate.
+/// * Dampen (`0xa1290`), already run in the `Kill`.
+/// * Sword Sage (`0xa90f4`) subtracts its amount from every Sovereign
+///   Blade's `BaseReplayCount` (IL_0050-IL_005c), with no ending gate.
+///
+/// This build has no `AfterRemoved` on Intercept or Covered, so a dead
+/// player's Intercept leaves each teammate's Covered in place.
+///
+/// The rest write nothing the engine holds. Demon Form, Echo Form, Reaper
+/// Form, Serpent Form and Void Form toggle a VFX, and Shrink (`0xa774c`)
+/// rescales a node. Tangled (`0xa9404`) clears an affliction the engine does
+/// not hold, because it reads Tangled's cost from the power. Burrowed,
+/// Sandpit and Slumber are monster powers, and Vital Spark is a monster's.
+///
+/// # Not removed
+///
+/// * Per-object counters the wire carries beside a power that no validator
+///   ties to it (`automation_left`, `cacophony_left`, Orbit's counters and
+///   the like) stay. They are not native powers, and nothing reads them
+///   once the power is gone.
+/// * `ConfusedPower` (Type 2, `0xa07cf`) has no carrier: `confused` is
+///   projected from the relic inventory. The boundary projects it false on a
+///   corpse ([`player_is_corpse`]), so the corpse reads as stripped of it
+///   too (#4514).
+#[inline]
+pub(crate) fn strip_dead_player_powers_at_action_end(
+    state: &mut HotState,
+    catalog: &Catalog,
+    events: &mut Vec<Event>,
+) -> Result<(), EngineRefusal> {
+    if !player_is_corpse(state) {
+        return Ok(());
+    }
+    #[cfg(test)]
+    if KEEP_THE_CORPSE.with(Cell::get) {
+        return Ok(());
+    }
+    strip_dead_player_powers(state, catalog, events)
+}
+
+/// The player is a corpse: combat is over, HP is at or below 0, and the
+/// player's `Kill` deactivated its hooks.
+///
+/// The action-end strip runs under it, and the boundary reads it for the one
+/// power it projects rather than carries, `confused`
+/// (`boundary.rs` `player_relic_scalar_value`, #4514). A revived player never
+/// reaches the `Kill`, so it is not one.
+#[inline]
+pub(crate) fn player_is_corpse(state: &HotState) -> bool {
+    state.history.over && state.hp <= 0 && state.fanouts.player_hooks_deactivated()
+}
+
+#[cfg(test)]
+thread_local! {
+    static KEEP_THE_CORPSE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Run `body` with the action-end strip off, so a test can read what the
+/// action did to the corpse before the strip removes it.
+#[cfg(test)]
+pub(crate) fn keeping_the_corpse<T>(body: impl FnOnce() -> T) -> T {
+    let outer = KEEP_THE_CORPSE.with(|keep| keep.replace(true));
+    let result = body();
+    KEEP_THE_CORPSE.with(|keep| keep.set(outer));
+    result
+}
+#[cold]
+#[inline(never)]
+fn strip_dead_player_powers(
+    state: &mut HotState,
+    catalog: &Catalog,
+    events: &mut Vec<Event>,
+) -> Result<(), EngineRefusal> {
+    let illusion_veto_reachable = illusion_removal_veto_in_combat(state);
+    let removed =
+        |power: PowerId| !illusion_veto_reachable || player_power_is_permanent_debuff(power);
+    // These two orders are decoded against the live carriers, so they are
+    // read before the strip rewrites them.
+    let ledgers = PlayerPowerLedgers {
+        damage_received: state.after_damage_received_power_order(),
+        player_turn_start: state.after_player_turn_start_order(),
+    };
+    // The one `AfterRemoved` body that can refuse goes first, so a refusal
+    // writes nothing. It checks its whole batch before its first write.
+    let sword_sage = state.powers.value(PowerId::SwordSage);
+    if sword_sage != 0 && removed(PowerId::SwordSage) {
+        super::cards::apply_sword_sage_blade_delta(state, catalog, -sword_sage)?;
+    }
+    // `remove_hex_power` zeroes the slot itself, so its event is raised here,
+    // as the power-set loop below raises the others'.
+    if state.powers.value(PowerId::HexPower) > 0 {
+        super::cards::remove_hex_power(state);
+        note_power(events, Subject::Player, PowerId::HexPower, 0);
+    }
+    super::cards::remove_ringing_power(state);
+    // Every slot of the player's power set, in ascending id order.
+    if state.powers.as_slice().iter().any(|slot| removed(slot.key)) {
+        let stripped = state
+            .powers
+            .as_slice()
+            .iter()
+            .map(|slot| slot.key)
+            .filter(|power| removed(*power))
+            .collect::<Vec<_>>();
+        for power in stripped {
+            state.powers.set(power, SlotWire::Int, 0);
+            note_power(events, Subject::Player, power, 0);
+        }
+    }
+    // The permanent debuffs held outside the power set: No Energy Gain
+    // (`0xa4f97`), Surrounded (`0xa8ba6`) and Constrict (`0xa0937`), all
+    // Type 2.
+    if state.fanouts.no_energy_gain() {
+        state.fanouts.set_no_energy_gain(false);
+    }
+    if state.fanouts.kaiser_facing() != -1 {
+        let written = state.fanouts.set_kaiser_facing(-1);
+        debug_assert!(written);
+    }
+    if state.fanouts.constrict_amount() != 0 {
+        let written = state.fanouts.set_constrict_amount(0);
+        debug_assert!(written);
+    }
+    if state.fanouts.tender_is_active() || state.fanouts.tender_cards_played() != 0 {
+        // Tender (`0xa9d3b`) keeps its object in a private pair.
+        let written = state.fanouts.set_tender_state(false, 0);
+        debug_assert!(written);
+    }
+    state
+        .fanouts
+        .remove_power_records_after_owner_death(illusion_veto_reachable);
+    if !illusion_veto_reachable {
+        strip_player_buffs_outside_the_power_set(state);
+    }
+    strip_player_power_ledgers_after_death(state, &removed, &ledgers)
+}
+
+/// The two player listener orders the engine decodes against the live
+/// carriers, as they stood before the death strip.
+struct PlayerPowerLedgers {
+    damage_received: Option<crate::hot::AfterDamageReceivedPowerOrder>,
+    player_turn_start: Option<crate::hot::AfterPlayerTurnStartOrder>,
+}
+
+/// The listener rows of the powers [`strip_dead_player_powers_at_action_end`]
+/// removed (#4513).
+///
+/// A removed power is no longer in the creature's `_powers`, so no hook
+/// walk reaches it (`RemoveInternal` `0x84048` IL_001f). The engine keeps
+/// that walk's order in ledgers beside the carriers, and the boundary
+/// requires each to match the live carriers row for row
+/// (`turn::after_side_turn_end_power_order_is_exact`,
+/// `play::after_card_played_power_order_is_exact` and the side-start,
+/// damage-received and player-turn-start setters). So each ledger keeps
+/// exactly the rows of what is still live, in its order. Without the veto
+/// that is none. The `PowerId` ledgers drop the removed powers by the same
+/// test the power set used. A ledger with nothing to drop is not written.
+fn strip_player_power_ledgers_after_death(
+    state: &mut HotState,
+    removed: &impl Fn(PowerId) -> bool,
+    ledgers: &PlayerPowerLedgers,
+) -> Result<(), EngineRefusal> {
+    use crate::hot::BeforeSideTurnEndToken;
+    let malformed = || EngineRefusal::MalformedArgs("player death listener ledger");
+    let side_end = state.fanouts.after_side_turn_end_power_order();
+    let side_end_live =
+        |entry: &crate::hot::AfterSideTurnEndPowerEntry, state: &HotState| -> bool {
+            super::turn::after_side_turn_end_token_count(state, entry.token) > 0
+        };
+    if side_end.iter().any(|entry| !side_end_live(entry, state)) {
+        let kept = side_end
+            .iter()
+            .copied()
+            .filter(|entry| side_end_live(entry, state))
+            .collect::<Vec<_>>();
+        if !state.fanouts.set_after_side_turn_end_power_order(&kept) {
+            return Err(malformed());
+        }
+    }
+    let card_played = state.fanouts.after_card_played_power_order();
+    let card_played_live = |entry: &crate::hot::AfterCardPlayedPowerEntry, state: &HotState| {
+        super::play::after_card_played_token_count(state, entry.token) > 0
+    };
+    if card_played
+        .iter()
+        .any(|entry| !card_played_live(entry, state))
+    {
+        let kept = card_played
+            .iter()
+            .copied()
+            .filter(|entry| card_played_live(entry, state))
+            .collect::<Vec<_>>();
+        if !state.fanouts.set_after_card_played_power_order(&kept) {
+            return Err(malformed());
+        }
+    }
+    let side_start = state.fanouts.after_side_turn_start_order();
+    if side_start
+        .iter()
+        .any(|token| !state.after_side_turn_start_token_is_live(*token))
+    {
+        let kept = side_start
+            .iter()
+            .copied()
+            .filter(|token| state.after_side_turn_start_token_is_live(*token))
+            .collect::<Vec<_>>();
+        if !state.set_after_side_turn_start_power_order(&kept) {
+            return Err(malformed());
+        }
+    }
+    if let Some(order) = &ledgers.damage_received
+        && order
+            .iter()
+            .any(|token| state.powers.value(token.power()) <= 0)
+    {
+        let kept = order
+            .iter()
+            .copied()
+            .filter(|token| state.powers.value(token.power()) > 0)
+            .collect::<Vec<_>>();
+        if !state.set_after_damage_received_power_order(&kept) {
+            return Err(malformed());
+        }
+    }
+    if let Some(order) = &ledgers.player_turn_start
+        && order.iter().any(|power| state.powers.value(*power) <= 0)
+    {
+        let kept = order
+            .iter()
+            .copied()
+            .filter(|power| state.powers.value(*power) > 0)
+            .collect::<Vec<_>>();
+        if !state.set_after_player_turn_start_order(&kept) {
+            return Err(malformed());
+        }
+    }
+    let before_side_end_live = |token: &BeforeSideTurnEndToken, state: &HotState| match *token {
+        BeforeSideTurnEndToken::ChainsOfBinding => state.powers.value(PowerId::ChainsOfBinding) > 0,
+        BeforeSideTurnEndToken::Hailstorm => state.powers.value(PowerId::Hailstorm) > 0,
+        BeforeSideTurnEndToken::TheBomb(uid) => state.fanouts.the_bomb_instance(uid).is_some(),
+    };
+    let before_side_end = state.fanouts.before_side_turn_end_order();
+    if before_side_end
+        .iter()
+        .any(|token| !before_side_end_live(token, state))
+    {
+        let kept = before_side_end
+            .iter()
+            .copied()
+            .filter(|token| before_side_end_live(token, state))
+            .collect::<Vec<_>>();
+        if !state.fanouts.set_before_side_turn_end_order(&kept) {
+            return Err(malformed());
+        }
+    }
+    // The ledgers keyed by `PowerId`.
+    macro_rules! drop_removed {
+        ($get:ident, $set:ident) => {
+            let order = state.fanouts.$get();
+            if order.iter().any(|power| removed(*power)) {
+                let kept = order
+                    .iter()
+                    .copied()
+                    .filter(|power| !removed(*power))
+                    .collect::<Vec<_>>();
+                if !state.fanouts.$set(&kept) {
+                    return Err(malformed());
+                }
+            }
+        };
+    }
+    drop_removed!(after_card_drawn_order, set_after_card_drawn_order);
+    drop_removed!(after_card_exhausted_order, set_after_card_exhausted_order);
+    drop_removed!(before_hand_draw_order, set_before_hand_draw_order);
+    drop_removed!(after_damage_given_order, set_after_damage_given_order);
+    drop_removed!(after_block_gained_order, set_after_block_gained_order);
+    drop_removed!(after_block_cleared_order, set_after_block_cleared_order);
+    drop_removed!(
+        after_power_amount_changed_order,
+        set_after_power_amount_changed_order
+    );
+    drop_removed!(local_generated_power_order, set_local_generated_power_order);
+    drop_removed!(result_location_power_order, set_result_location_power_order);
+    drop_removed!(star_energy_reset_order, set_star_energy_reset_order);
+    Ok(())
+}
+
+/// The buffs and temporary powers the engine holds outside
+/// [`HotState::powers`], for [`strip_player_powers_after_death`] without
+/// Illusion's veto. Each is Type 1 or an `ITemporaryPower` (`get_Type`:
+/// Clarity `0xa057f`, Duplication `0xa1dd3`, Gigantification `0xa2e2f`,
+/// Hammer Time `0xa322b`, Regen `0xa6a1b`, The Hunt `0xa9fd8`, Ritual
+/// `0xa6ce2`, Imitation Learning `0xa3c37`, Void Form `0xaac04`, Monologue
+/// `0xa4adf`).
+///
+/// Withering Presence's countdown (`withering_cards_left`) is not here: the
+/// power is the Aeonglass's, not the player's (#4517). v0.111.0 `sts2.dll`
+/// (`9cb4f1ad…fbf12b4`): `Aeonglass/<AfterAddedToRoom>d__31::MoveNext` (`0x3524e8`)
+/// sets the opponent only as the power's `Target` (IL_00e8 `set_Target`)
+/// and passes the boss's own `get_Creature` (IL_00f5) as the target of
+/// `PowerCmd::Apply` (IL_0108). The player's `RemoveAllPowersAfterDeath`
+/// walks only the player's powers, so the boss keeps its countdown.
+fn strip_player_buffs_outside_the_power_set(state: &mut HotState) {
+    if state.temp_strength != 0 {
+        state.temp_strength = 0;
+    }
+    if state.orbs.temp_focus() != 0 {
+        state.orbs.set_temp_focus(0);
+    }
+    if state.fanouts.clarity() != 0 {
+        let written = state.fanouts.set_clarity(0);
+        debug_assert!(written);
+    }
+    if state.fanouts.duplication() != 0 {
+        let written = state.fanouts.set_duplication(0);
+        debug_assert!(written);
+    }
+    if state.fanouts.gigantification() != 0 {
+        let unbound = state.fanouts.set_gigantification_bound(false);
+        let written = state.fanouts.set_gigantification(0);
+        debug_assert!(unbound && written);
+    }
+    if state.fanouts.hammer_time() {
+        state.fanouts.set_hammer_time(false);
+    }
+    if state.fanouts.regen() != 0 {
+        let written = state.fanouts.set_regen(0);
+        debug_assert!(written);
+    }
+    if state.fanouts.player_ritual() != 0 {
+        let written = state.fanouts.set_player_ritual(0);
+        debug_assert!(written);
+    }
+    if state.fanouts.the_hunt_marker() != 0 {
+        // The deferred room rewards are the run's, not the power's.
+        let rewards = state.fanouts.the_hunt_reward_count();
+        let written = state.fanouts.set_the_hunt_state(rewards, 0);
+        debug_assert!(written);
+    }
+    for key in 0..2 {
+        if state.fanouts.imitation_learning(key).unwrap_or(0) != 0 {
+            let written = state.fanouts.set_imitation_learning(key, 0);
+            debug_assert!(written);
+        }
+    }
+    // The private part the card-played ledger counts: Void Form's hooks.
+    // Monologue's hook flags go with its records. Withering Presence's
+    // countdown is the Aeonglass's and stays (#4517).
+    if state.fanouts.void_form_hooks_are_registered() {
+        state.fanouts.set_void_form_hooks_registered(false);
+    }
+    if state.fanouts.monologue_hooks_are_registered() {
+        state.fanouts.unregister_monologue_hooks();
+    }
+    // Panache's countdown and Monologue's Strength total mirror their
+    // objects, which went with the records: the boundary reads 5 and 0 when
+    // none is live (`panache_left`'s wire default).
+    if state.fanouts.panache_left() != 5 {
+        let written = state.fanouts.try_set_panache_left(5);
+        debug_assert!(written);
+    }
+    if state.fanouts.monologue_strength_applied() != 0 {
+        let written = state.fanouts.set_monologue_strength_applied(0);
+        debug_assert!(written);
+    }
+}
+
+/// The dead player's own Covered and the reset-listener detaches, for
+/// [`strip_player_powers_after_death`] without Illusion's veto.
+fn strip_player_covered_and_reset_listeners_after_death(
+    state: &mut HotState,
+    events: &mut Vec<Event>,
+) {
+    // The dead player's own CoveredPower (Type 1, `0xa0c9b`) goes with the
+    // rest. v0.111.0 has no `InterceptPower::AfterRemoved` or
+    // `CoveredPower::AfterRemoved` (`--method AfterRemoved`), so the remote
+    // Player's Covered stays. With Illusion's veto the player's own stays too
+    // (the caller's veto test).
+    let covered = state.fanouts.intercept_covered_mask() & !0b01;
+    if covered != state.fanouts.intercept_covered_mask() {
+        let written = state.fanouts.set_intercept_covered_mask(covered);
+        debug_assert!(written);
+    }
+    // RemoveAllPowersAfterDeath runs before the live pet's `Kill` (IL_06ca).
+    // Without Illusion's veto, ordinary Type 1 Necro Mastery (`0xa4c73`) is
+    // gone before the pet's HP-changed callback.
+    if state.powers.value(PowerId::NecroMastery) != 0 {
+        state.powers.set(PowerId::NecroMastery, SlotWire::Int, 0);
+        note_power(events, Subject::Player, PowerId::NecroMastery, 0);
+    }
+    // The same pass detaches each represented Type 1 reset listener before
+    // `Player.DeactivateHooks`. With Illusion's veto those powers stay, and
+    // so do their ledgers, which the deactivation makes inert.
+    for power in [
+        PowerId::Genesis,
+        PowerId::StarNextTurn,
+        PowerId::EnergyNextTurn,
+        PowerId::LightningRod,
+        PowerId::Spinner,
+    ] {
+        if state.powers.value(power) != 0 {
+            state.powers.set(power, SlotWire::Int, 0);
+            note_power(events, Subject::Player, power, 0);
+        }
+        match power {
+            PowerId::Genesis | PowerId::StarNextTurn => {
+                state.fanouts.unregister_star_energy_reset(power);
+            }
+            PowerId::LightningRod => {
+                state
+                    .orbs
+                    .unregister_reset_power(crate::hot::OrbResetPower::LightningRod);
+                state
+                    .fanouts
+                    .unregister_after_energy_reset(crate::hot::AfterEnergyResetPower::LightningRod);
+            }
+            PowerId::Spinner => {
+                state
+                    .orbs
+                    .unregister_reset_power(crate::hot::OrbResetPower::Spinner);
+                state
+                    .fanouts
+                    .unregister_after_energy_reset(crate::hot::AfterEnergyResetPower::Spinner);
+            }
+            PowerId::EnergyNextTurn => state
+                .fanouts
+                .unregister_after_energy_reset(crate::hot::AfterEnergyResetPower::EnergyNextTurn),
+            _ => unreachable!("owner-death reset listener is closed"),
+        }
+    }
+    if state.fanouts.radiance() != 0 {
+        state.fanouts.set_radiance(0);
+    }
+    // `AmbergrisPower` (Type 1, `0x9f73b`) keeps the `PowerModel` default
+    // (`ShouldPowerBeRemovedAfterOwnerDeath` RVA `0x840dd` returns true),
+    // so the dead owner's owed extra turns go with the rest (#3756).
+    state.fanouts.set_ambergris(0);
+    state
+        .fanouts
+        .unregister_after_energy_reset(crate::hot::AfterEnergyResetPower::Radiance);
+    state.normalize_after_energy_reset_order_if_unique();
 }
 
 /// DoomPower's direct player kill. This is not damage: Block and every damage
@@ -27288,5 +27833,651 @@ mod red_skull_tests {
         unowned.fanouts.set_red_skull_owned(false);
         lose_player_max_hp_from_card(&mut unowned, None, 5, &mut Vec::new()).unwrap();
         assert_eq!(unowned.max_hp, 75);
+    }
+}
+/// What a player death removes (#4513). The native side is
+/// `tests/v0111_corpse_strip_witnesses.rs`, and the IL record is on
+/// [`strip_player_powers_after_death`].
+#[cfg(test)]
+mod corpse_strip_tests {
+    use super::*;
+    use crate::hot::{
+        AutomationInstance, CARD_FLAG_DEFAULT_PHYSICAL_STATE, CARD_FLAG_RINGING, HotCard,
+        NightmareInstance, SlothInstance, TheBombInstance,
+    };
+
+    /// A player at 10 HP holding a power in every place the engine keeps
+    /// one, against a Toadpole, with a Parafright on the roster when `veto`.
+    fn loaded(veto: bool) -> (HotState, Catalog) {
+        let mut builder = crate::catalog::CatalogBuilder::new();
+        let strike = builder
+            .intern(CardIdentity {
+                id: CardId::StrikeIronclad,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .unwrap();
+        let catalog = builder.build();
+        let mut state = HotState::at_defaults();
+        state.hp = 10;
+        state.max_hp = 80;
+        state
+            .monsters_mut()
+            .push(HotMonster::new(MonsterKind::Toadpole, 100));
+        if veto {
+            let mut parafright = HotMonster::new(MonsterKind::Parafright, 21);
+            parafright.uid = 1;
+            parafright.slot = 1;
+            state.monsters_mut().push(parafright);
+        }
+        state.piles.get_mut(PileId::Hand).make_mut().push(HotCard {
+            uid: 0,
+            atom: strike,
+            flags: CARD_FLAG_DEFAULT_PHYSICAL_STATE | CARD_FLAG_RINGING,
+        });
+        state.next_card_uid = 1;
+        // Buffs and temporary powers in the power set.
+        for (power, amount) in [
+            (PowerId::Strength, 5),
+            (PowerId::Dexterity, 2),
+            (PowerId::Vigor, 4),
+            (PowerId::TempDexterity, 2),
+        ] {
+            state.powers.set(power, SlotWire::Int, amount);
+        }
+        // Permanent debuffs in the power set.
+        for (power, amount) in [
+            (PowerId::PlayerWeak, 3),
+            (PowerId::PlayerVuln, 3),
+            (PowerId::PlayerFrail, 3),
+            (PowerId::NoDraw, 1),
+            (PowerId::Tangled, 1),
+        ] {
+            state.powers.set(power, SlotWire::Int, amount);
+        }
+        state
+            .powers
+            .set(PowerId::PlayerWeakFresh, SlotWire::Bool, 1);
+        // Buffs and temporary powers outside it.
+        state.temp_strength = 3;
+        state.orbs.set_temp_focus(2);
+        assert!(state.fanouts.set_player_ritual(2));
+        assert!(state.fanouts.set_regen(4));
+        assert!(state.fanouts.set_clarity(1));
+        assert!(state.fanouts.set_duplication(1));
+        assert!(state.fanouts.set_gigantification(2));
+        assert!(state.fanouts.set_gigantification_bound(true));
+        state.fanouts.set_hammer_time(true);
+        assert!(state.fanouts.set_the_hunt_state(2, 1));
+        assert!(state.fanouts.set_imitation_learning(0, 3));
+        assert!(state.fanouts.set_intercept_covered_mask(0b10));
+        state.fanouts.set_the_bomb_instances(&[TheBombInstance {
+            uid: 0,
+            turns: 3,
+            damage: 40,
+        }]);
+        assert!(
+            state
+                .fanouts
+                .set_automation_later_instances(&[AutomationInstance {
+                    amount: 1,
+                    cards_left: 5,
+                }])
+        );
+        state
+            .fanouts
+            .set_nightmare_instances(vec![NightmareInstance {
+                amount: 2,
+                listeners_before: 0,
+                atom: strike,
+                flags: 0,
+                instance: crate::hot::CardInstanceState::default(),
+            }]);
+        // Private parts of buffs.
+        state.fanouts.set_void_form_hooks_registered(true);
+        assert!(state.fanouts.set_withering_cards_left(3));
+        assert!(state.fanouts.register_monologue_hooks());
+        assert!(state.fanouts.try_set_panache_left(2));
+        assert!(state.fanouts.set_monologue_strength_applied(1));
+        // Tender (a debuff) keeps its object in a private pair.
+        state.powers.set(PowerId::Tender, SlotWire::Int, 1);
+        assert!(state.fanouts.set_tender_state(true, 1));
+        // Permanent debuffs outside it.
+        state.fanouts.set_no_energy_gain(true);
+        assert!(state.fanouts.set_kaiser_facing(1));
+        assert!(state.fanouts.set_constrict_amount(3));
+        assert!(state.fanouts.set_sloth(Some(SlothInstance {
+            cards_played_this_turn: 1,
+        })));
+        state.set_ringing(true);
+        (state, catalog)
+    }
+
+    fn kill(state: &mut HotState, catalog: &Catalog) -> Vec<Event> {
+        let mut events = Vec::new();
+        monster_attack_player_with_catalog(state, catalog, 0, 999, 1, &mut events).unwrap();
+        assert!(state.history.over);
+        assert_eq!(state.hp, 0);
+        // The action that killed the player ends here.
+        strip_dead_player_powers_at_action_end(state, catalog, &mut events).unwrap();
+        events
+    }
+
+    /// The permanent debuffs go whether or not Illusion vetoes.
+    fn assert_debuffs_gone(state: &HotState) {
+        for power in [
+            PowerId::PlayerWeak,
+            PowerId::PlayerWeakFresh,
+            PowerId::PlayerVuln,
+            PowerId::PlayerFrail,
+            PowerId::NoDraw,
+            PowerId::Tangled,
+            PowerId::Tender,
+        ] {
+            assert_eq!(state.powers.value(power), 0, "{power:?}");
+        }
+        assert!(!state.fanouts.tender_is_active());
+        assert_eq!(state.fanouts.tender_cards_played(), 0);
+        assert!(!state.fanouts.no_energy_gain());
+        assert_eq!(state.fanouts.kaiser_facing(), -1);
+        assert_eq!(state.fanouts.constrict_amount(), 0);
+        assert_eq!(state.fanouts.sloth(), None);
+        assert!(!state.ringing());
+        assert_eq!(
+            state.piles.get(PileId::Hand).as_slice()[0].flags & CARD_FLAG_RINGING,
+            0
+        );
+    }
+
+    /// `v0111_corpse_strip_mixed` and `v0111_corpse_strip_temporary`: with
+    /// no veto the corpse holds nothing, the temporary powers included. The
+    /// Hunt's deferred room rewards are the run's and stay.
+    #[test]
+    fn without_a_veto_a_death_removes_every_player_power() {
+        let (mut state, catalog) = loaded(false);
+        let events = kill(&mut state, &catalog);
+        assert!(state.powers.is_empty(), "{:?}", state.powers);
+        assert_debuffs_gone(&state);
+        assert_eq!(state.temp_strength, 0);
+        assert_eq!(state.orbs.temp_focus(), 0);
+        assert_eq!(state.fanouts.player_ritual(), 0);
+        assert_eq!(state.fanouts.regen(), 0);
+        assert_eq!(state.fanouts.clarity(), 0);
+        assert_eq!(state.fanouts.duplication(), 0);
+        assert_eq!(state.fanouts.gigantification(), 0);
+        assert!(!state.fanouts.gigantification_bound());
+        assert!(!state.fanouts.hammer_time());
+        assert_eq!(state.fanouts.the_hunt_marker(), 0);
+        assert_eq!(state.fanouts.the_hunt_reward_count(), 2);
+        assert_eq!(state.fanouts.imitation_learning(0), Some(0));
+        // v0.111.0 has no Intercept `AfterRemoved`: only the dead player's
+        // own Covered goes, and the remote Player's stays.
+        assert_eq!(state.fanouts.intercept_covered_mask(), 0b10);
+        assert!(state.fanouts.the_bomb_instances_are_empty());
+        assert!(state.fanouts.automation_later_instances().is_empty());
+        assert!(state.fanouts.nightmare_instances().is_empty());
+        assert!(!state.fanouts.void_form_hooks_are_registered());
+        // Withering Presence is the Aeonglass's power, so the player's death
+        // leaves its countdown (#4517).
+        assert_eq!(state.fanouts.withering_cards_left(), 3);
+        assert!(!state.fanouts.monologue_hooks_are_registered());
+        assert_eq!(state.fanouts.panache_left(), 5);
+        assert_eq!(state.fanouts.monologue_strength_applied(), 0);
+        // One removal event per power-set slot, in ascending id order.
+        let removed = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::PowerChanged {
+                    subject: Subject::Player,
+                    power,
+                    amount: 0,
+                } => Some(*power),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let mut sorted = removed.clone();
+        sorted.sort_unstable();
+        assert_eq!(removed, sorted);
+        assert_eq!(removed.len(), 11);
+    }
+
+    /// `v0111_corpse_strip_illusion` and
+    /// `v0111_corpse_strip_illusion_temporary`: with the Parafright's veto the
+    /// debuffs go and every buff and temporary power stays.
+    #[test]
+    fn illusions_veto_keeps_the_buffs_and_the_temporary_powers() {
+        let (mut state, catalog) = loaded(true);
+        kill(&mut state, &catalog);
+        assert_debuffs_gone(&state);
+        assert_eq!(
+            state
+                .powers
+                .as_slice()
+                .iter()
+                .map(|slot| (slot.key, slot.value))
+                .collect::<Vec<_>>(),
+            [
+                (PowerId::Dexterity, 2),
+                (PowerId::Strength, 5),
+                (PowerId::TempDexterity, 2),
+                (PowerId::Vigor, 4),
+            ]
+        );
+        assert_eq!(state.temp_strength, 3);
+        assert_eq!(state.orbs.temp_focus(), 2);
+        assert_eq!(state.fanouts.player_ritual(), 2);
+        assert_eq!(state.fanouts.regen(), 4);
+        assert_eq!(state.fanouts.clarity(), 1);
+        assert_eq!(state.fanouts.duplication(), 1);
+        assert_eq!(state.fanouts.gigantification(), 2);
+        assert!(state.fanouts.gigantification_bound());
+        assert!(state.fanouts.hammer_time());
+        assert_eq!(state.fanouts.the_hunt_marker(), 1);
+        assert_eq!(state.fanouts.imitation_learning(0), Some(3));
+        assert_eq!(state.fanouts.intercept_covered_mask(), 0b10);
+        assert!(!state.fanouts.the_bomb_instances_are_empty());
+        assert_eq!(state.fanouts.automation_later_instances().len(), 1);
+        assert_eq!(state.fanouts.nightmare_instances().len(), 1);
+        assert!(state.fanouts.void_form_hooks_are_registered());
+        assert_eq!(state.fanouts.withering_cards_left(), 3);
+        assert!(state.fanouts.monologue_hooks_are_registered());
+        assert_eq!(state.fanouts.panache_left(), 2);
+        assert_eq!(state.fanouts.monologue_strength_applied(), 1);
+    }
+
+    /// The dead player's own Covered (key 0) goes without the veto and stays
+    /// with it, since Covered is Type 1 (`0xa0c9b`). v0.111.0 has no Intercept
+    /// or Covered `AfterRemoved`, so the remote Player's Covered (key 1)
+    /// stays either way. A Doom kill, because a Covered player's damage goes
+    /// to the Intercept.
+    #[test]
+    fn the_dead_players_own_covered_goes_only_without_the_veto() {
+        for veto in [false, true] {
+            let mut state = HotState::at_defaults();
+            state.hp = 10;
+            state.max_hp = 80;
+            state
+                .monsters_mut()
+                .push(HotMonster::new(MonsterKind::Toadpole, 100));
+            if veto {
+                let mut parafright = HotMonster::new(MonsterKind::Parafright, 21);
+                parafright.uid = 1;
+                parafright.slot = 1;
+                state.monsters_mut().push(parafright);
+            }
+            assert!(state.fanouts.set_intercept_covered_mask(0b11));
+            let catalog = crate::catalog::CatalogBuilder::new().build();
+            let mut events = Vec::new();
+            doom_kill_player(&mut state, Some(&catalog), &mut events).unwrap();
+            assert!(state.history.over);
+            strip_dead_player_powers_at_action_end(&mut state, &catalog, &mut events).unwrap();
+            assert_eq!(
+                state.fanouts.intercept_covered_mask(),
+                if veto { 0b11 } else { 0b10 },
+                "veto {veto}"
+            );
+        }
+    }
+
+    /// The table [`player_power_is_permanent_debuff`] reads: the engine's
+    /// own spellings of Weak, Vulnerable, Frail and Shrink, the private
+    /// parts beside them, and no temporary family member.
+    #[test]
+    fn the_permanent_debuff_table_holds_the_private_parts_and_no_temporary_power() {
+        for power in [
+            PowerId::PlayerWeak,
+            PowerId::PlayerWeakFresh,
+            PowerId::PlayerVuln,
+            PowerId::PlayerVulnFresh,
+            PowerId::PlayerFrail,
+            PowerId::PlayerFrailFresh,
+            PowerId::PlayerShrink,
+            PowerId::Smoggy,
+            PowerId::SmoggyFresh,
+            PowerId::SmogLock,
+            PowerId::Doom,
+            PowerId::HexPower,
+        ] {
+            assert!(player_power_is_permanent_debuff(power), "{power:?}");
+        }
+        for power in [
+            PowerId::Strength,
+            PowerId::TempStrength,
+            PowerId::TempDexterity,
+            PowerId::NecroMastery,
+            PowerId::Intangible,
+            PowerId::SwordSage,
+        ] {
+            assert!(!player_power_is_permanent_debuff(power), "{power:?}");
+        }
+    }
+
+    /// A death with nothing to strip writes nothing and raises no event.
+    #[test]
+    fn a_bare_death_writes_nothing() {
+        let mut state = HotState::at_defaults();
+        state.hp = 1;
+        state
+            .monsters_mut()
+            .push(HotMonster::new(MonsterKind::Toadpole, 100));
+        let before = state.clone();
+        let catalog = crate::catalog::CatalogBuilder::new().build();
+        let mut stripped = before.clone();
+        let mut events = Vec::new();
+        strip_dead_player_powers(&mut stripped, &catalog, &mut events).unwrap();
+        // The reset-ledger detaches at the end predate #4513 and copy the
+        // fanout store unconditionally; the new writes are each guarded.
+        assert!(stripped.card_states.shares_store_with(&before.card_states));
+        assert!(events.is_empty());
+        assert_eq!(stripped, before);
+    }
+
+    /// The stripped corpse is a state the boundary writes and reads back
+    /// unchanged: the listener ledgers left behind do not contradict it.
+    #[test]
+    fn a_stripped_corpse_round_trips_through_the_boundary() {
+        use crate::boundary::HotBoundary;
+        let mut state = HotState::at_defaults();
+        state.hp = 10;
+        state.max_hp = 80;
+        state
+            .monsters_mut()
+            .push(HotMonster::new(MonsterKind::Toadpole, 100));
+        for (power, amount) in [
+            (PowerId::Strength, 5),
+            (PowerId::Dexterity, 2),
+            (PowerId::Vigor, 4),
+            (PowerId::PlayerWeak, 3),
+            (PowerId::PlayerVuln, 3),
+            // One member each of the side-start, damage-received and
+            // player-turn-start ledgers, whose orders the boundary derives.
+            (PowerId::DemonForm, 2),
+            (PowerId::FlameBarrier, 4),
+            (PowerId::Reflect, 2),
+            (PowerId::Loop, 1),
+        ] {
+            state.powers.set(power, SlotWire::Int, amount);
+        }
+        // Reflect is in both the side-start and the damage-received
+        // families, so both orders are explicit two-member permutations.
+        assert!(state.set_after_side_turn_start_power_order(&[
+            crate::hot::AfterSideTurnStartToken::Reflect,
+            crate::hot::AfterSideTurnStartToken::DemonForm,
+        ]));
+        assert!(state.set_after_damage_received_power_order(&[
+            crate::hot::AfterDamageReceivedPower::Reflect,
+            crate::hot::AfterDamageReceivedPower::FlameBarrier,
+        ]));
+        assert!(state.after_damage_received_order_is_reachable());
+        assert!(state.set_after_player_turn_start_order(&[PowerId::Loop]));
+        state.temp_strength = 3;
+        assert!(state.fanouts.set_player_ritual(2));
+        assert!(state.fanouts.set_regen(4));
+        super::super::turn::hydrate_after_side_turn_end_power_order_for_test(&mut state);
+        let catalog = crate::catalog::CatalogBuilder::new().build();
+        let doc = HotBoundary::try_to_canonical(&state, &catalog).unwrap();
+        let catalog = HotBoundary::catalog_from_canonical(&doc).unwrap();
+        let mut state = HotBoundary::from_canonical(&doc, &catalog).unwrap();
+        kill(&mut state, &catalog);
+        assert!(state.powers.is_empty());
+        // A one-member order is derived on import, so the wire cannot show a
+        // stale damage-received code; the hot state can.
+        assert!(!state.after_damage_received_order_is_reachable());
+        assert!(super::super::turn::after_player_turn_start_power_order_is_exact(&state));
+        let doc = HotBoundary::try_to_canonical(&state, &catalog).unwrap();
+        let rebuilt = HotBoundary::catalog_from_canonical(&doc).unwrap();
+        let reloaded = HotBoundary::from_canonical(&doc, &rebuilt).unwrap();
+        assert_eq!(
+            HotBoundary::try_to_canonical(&reloaded, &rebuilt).unwrap(),
+            doc
+        );
+        for field in [
+            "strength",
+            "dexterity",
+            "vigor",
+            "player_weak",
+            "player_vuln",
+            "regen",
+            "temp_strength",
+            "player_ritual",
+            "clarity",
+        ] {
+            let value = crate::boundary::player_field(&doc, field);
+            assert!(
+                value
+                    .as_ref()
+                    .is_none_or(|value| *value == serde_json::json!(0)),
+                "{field}: {value:?}"
+            );
+        }
+    }
+
+    /// With Illusion's veto the side-end ledger keeps exactly the rows of the
+    /// buffs that stay (Ritual, the temporary Strength) and drops the
+    /// debuffs' (Smoggy, Tangled), and the corpse still round-trips.
+    #[test]
+    fn a_vetoed_corpse_keeps_the_buff_rows_and_round_trips() {
+        use crate::boundary::HotBoundary;
+        use crate::hot::AfterSideTurnEndPowerToken as Token;
+        let mut state = HotState::at_defaults();
+        state.hp = 10;
+        state.max_hp = 80;
+        state
+            .monsters_mut()
+            .push(HotMonster::new(MonsterKind::Toadpole, 100));
+        let mut parafright = HotMonster::new(MonsterKind::Parafright, 21);
+        parafright.uid = 1;
+        parafright.slot = 1;
+        state.monsters_mut().push(parafright);
+        for (power, amount) in [
+            (PowerId::Strength, 5),
+            (PowerId::PlayerWeak, 3),
+            (PowerId::Smoggy, 2),
+            (PowerId::Tangled, 1),
+        ] {
+            state.powers.set(power, SlotWire::Int, amount);
+        }
+        state.temp_strength = 3;
+        assert!(state.fanouts.set_player_ritual(2));
+        super::super::turn::hydrate_after_side_turn_end_power_order_for_test(&mut state);
+        // Smoggy's object is in the card-played view too.
+        let smoggy = state
+            .fanouts
+            .after_side_turn_end_power_uid(Token::Smoggy)
+            .unwrap();
+        assert!(state.fanouts.set_after_card_played_power_order(&[
+            crate::hot::AfterCardPlayedPowerEntry {
+                token: crate::hot::AfterCardPlayedPowerToken::Smoggy,
+                uid: smoggy,
+            }
+        ]));
+        let catalog = crate::catalog::CatalogBuilder::new().build();
+        let doc = HotBoundary::try_to_canonical(&state, &catalog).unwrap();
+        let catalog = HotBoundary::catalog_from_canonical(&doc).unwrap();
+        let mut state = HotBoundary::from_canonical(&doc, &catalog).unwrap();
+        kill(&mut state, &catalog);
+        assert_eq!(
+            state
+                .fanouts
+                .after_side_turn_end_power_order()
+                .iter()
+                .map(|entry| entry.token)
+                .collect::<Vec<_>>(),
+            [Token::Ritual, Token::TemporaryStrength]
+        );
+        assert!(state.fanouts.after_card_played_power_order().is_empty());
+        assert_eq!(state.powers.value(PowerId::Strength), 5);
+        assert_eq!(state.powers.value(PowerId::Smoggy), 0);
+        let doc = HotBoundary::try_to_canonical(&state, &catalog).unwrap();
+        let rebuilt = HotBoundary::catalog_from_canonical(&doc).unwrap();
+        let reloaded = HotBoundary::from_canonical(&doc, &rebuilt).unwrap();
+        assert_eq!(
+            HotBoundary::try_to_canonical(&reloaded, &rebuilt).unwrap(),
+            doc
+        );
+    }
+
+    /// The nested Horn/Strike owner-death roots of `tests/storm_panache.rs`
+    /// and `tests/listener_damage_catalog.rs`: `listener` (Storm or Serpent
+    /// Form) runs before a Panache object with two cards left, Gremlin Horn's
+    /// draw plays a Strike, and a Toadpole's 10 Thorns kill the 1 HP owner.
+    fn nested_owner_death_root(storm: bool) -> crate::canonical::CanonicalStateV2 {
+        use serde_json::json;
+        let mut doc: crate::canonical::CanonicalStateV2 = serde_json::from_str(include_str!(
+            "../../fixtures/canonical_state_v2_ironclad_toadpoles.json"
+        ))
+        .unwrap();
+        doc.monsters.truncate(1);
+        let enemy_hp = if storm { 5 } else { 1 };
+        doc.monsters[0].insert("hp".into(), json!(enemy_hp));
+        doc.monsters[0].insert("max_hp".into(), json!(enemy_hp));
+        let (listener, amount) = if storm {
+            ("storm", 1)
+        } else {
+            ("serpent_form", 3)
+        };
+        doc.player.insert(listener.into(), json!(amount));
+        doc.player.insert("panache".into(), json!(10));
+        doc.player.insert("panache_left".into(), json!(2));
+        doc.player
+            .insert("panache_instances".into(), json!([[1, 10, 2, true]]));
+        doc.player.insert(
+            "after_card_played_power_order".into(),
+            json!([[listener, 0], ["panache", 1]]),
+        );
+        doc.player.insert("hp".into(), json!(1));
+        doc.player.insert("hellraiser".into(), json!(1));
+        doc.player.insert(
+            "after_side_turn_end_power_order".into(),
+            json!([["panache", 1], ["hellraiser", 2]]),
+        );
+        doc.player
+            .insert("next_after_side_turn_end_power_uid".into(), json!(3));
+        doc.player.insert("gremlin_horn".into(), json!(true));
+        doc.player
+            .insert("relics_entering".into(), json!(["RELIC.GREMLIN_HORN"]));
+        if storm {
+            doc.player.insert("orb_slots".into(), json!(1));
+            doc.player
+                .insert("orbs".into(), json!([["LIGHTNING", null]]));
+            doc.piles.get_mut("hand").unwrap()[0].id = "INFLAME".into();
+        } else {
+            doc.piles.get_mut("hand").unwrap()[0].id = "DEFEND_IRONCLAD".into();
+        }
+        doc.monsters.push(
+            serde_json::from_value(json!({
+                "kind":"TOADPOLE", "hp":100, "max_hp":100, "slot":1, "uid":1, "thorns":10
+            }))
+            .unwrap(),
+        );
+        doc.rng.insert(
+            "targets".into(),
+            serde_json::from_value(json!({"words":[1,2,3,4], "counter":0})).unwrap(),
+        );
+        doc
+    }
+
+    /// What `tests/storm_panache.rs` and `tests/listener_damage_catalog.rs`
+    /// pinned before #4513: the owner's hooks go inside the nested
+    /// Horn/Strike, so the later Panache object never runs and still has two
+    /// cards left when the action ends. The action-end strip then removes it.
+    /// `hologram` is the cold Hologram selection variant, whose death is in
+    /// the second action.
+    #[test]
+    fn a_nested_owner_death_leaves_the_later_panache_unrun_before_the_strip() {
+        use crate::boundary::HotBoundary;
+        use crate::engine::{Action, SelectionRef};
+        for (storm, hologram) in [(true, false), (false, false), (false, true)] {
+            let mut doc = nested_owner_death_root(storm);
+            if hologram {
+                doc.piles.get_mut("hand").unwrap()[0].id = "HOLOGRAM".into();
+                for _ in 0..2 {
+                    let discard = doc.piles.get_mut("hand").unwrap().remove(1);
+                    doc.piles.get_mut("discard").unwrap().push(discard);
+                }
+            }
+            let catalog = HotBoundary::catalog_from_canonical(&doc).unwrap();
+            let mut state = HotBoundary::from_canonical(&doc, &catalog).unwrap();
+            crate::engine::admit(&doc, &state, &catalog).unwrap();
+            let play = Action::Play {
+                uid: 0,
+                target: None,
+                selection: SelectionRef::NONE,
+            };
+            let mut action = play;
+            if hologram {
+                state = crate::engine::apply_action_into(&state, &catalog, &play, &mut Vec::new())
+                    .unwrap();
+                assert!(state.pending.is_some());
+                action = crate::engine::legal_actions(&state, &catalog)[0];
+            }
+            let kept = keeping_the_corpse(|| {
+                crate::engine::apply_action_into(&state, &catalog, &action, &mut Vec::new())
+            })
+            .unwrap();
+            assert!(
+                kept.history.over && kept.hp == 0,
+                "storm {storm}, hologram {hologram}"
+            );
+            assert!(kept.fanouts.player_hooks_deactivated());
+            assert_eq!(
+                kept.fanouts
+                    .panache_instances()
+                    .map(|instance| instance.cards_left)
+                    .collect::<Vec<_>>(),
+                [2],
+                "storm {storm}, hologram {hologram}: the later Panache never ran"
+            );
+            let stripped =
+                crate::engine::apply_action_into(&state, &catalog, &action, &mut Vec::new())
+                    .unwrap();
+            assert_eq!(stripped.fanouts.panache_instances().count(), 0);
+            assert!(stripped.powers.is_empty());
+        }
+    }
+
+    #[test]
+    fn reaper_form_excludes_overkill_from_total_damage() {
+        // v0.111.0 `DamageResult::get_TotalDamage` (`0x11deb0`) = `BlockedDamage +
+        // UnblockedDamage`, where `Creature::LoseHpInternal` (`0x11d5b8`
+        // IL_004c-IL_0068) clamps `UnblockedDamage` to `CurrentHp`.
+        let mut builder = crate::catalog::CatalogBuilder::new();
+        let strike = builder
+            .intern(crate::catalog::CardIdentity {
+                id: CardId::StrikeIronclad,
+                upgrade: 0,
+                enchantment: None,
+            })
+            .unwrap();
+        let catalog = builder.build();
+        let spec = catalog.spec(strike).unwrap();
+
+        let mut state = HotState::at_defaults();
+        state.hp = 50;
+        state.max_hp = 50;
+        state.powers.set(PowerId::ReaperForm, SlotWire::Int, 1);
+        assert!(
+            state
+                .fanouts
+                .set_after_damage_given_order(&[PowerId::ReaperForm])
+        );
+        let mut target = HotMonster::new(MonsterKind::CubexConstruct, 23);
+        target.block = 10;
+        state.monsters_mut().push(target);
+        let mut survivor = HotMonster::new(MonsterKind::CubexConstruct, 37);
+        survivor.uid = 1;
+        state.monsters_mut().push(survivor);
+        let mut events = Vec::new();
+        player_attack_from_card(&mut state, (&catalog, spec, 1), &[0], 42, 1, &mut events).unwrap();
+        assert!(state.monsters[0].hp <= 0);
+        assert!(!state.history.over);
+        assert!(
+            events.contains(&Event::PowerChanged {
+                subject: Subject::Monster(0),
+                power: PowerId::Doom,
+                amount: 33,
+            }),
+            "Reaper Form must apply BlockedDamage + clamped UnblockedDamage (33), not 42: {events:?}"
+        );
     }
 }

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 try:
-    # dnfile/dncil are only installed under /usr/local/bin/python3.12 (see
+    # dnfile/dncil are only installed under /usr/local/bin/python3.15 (see
     # sim/v0.111.0/python/tools/dump_type.py's usage note and the repo
     # CLAUDE.md's IL-tools section). Guard the import so this module — and
     # in particular resolve_nested_targets(), the pure filter logic below —
@@ -82,7 +82,7 @@ def main():
     if dnfile is None:
         sys.exit(
             "error: dnfile/dncil are not installed under this interpreter; "
-            "run with /usr/local/bin/python3.12 (see CLAUDE.md's IL-tools note)"
+            "run with /usr/local/bin/python3.15 (see CLAUDE.md's IL-tools note)"
         )
     targets = set(sys.argv[1:])
     pe = dnfile.dnPE(str(DLL))

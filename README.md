@@ -23,11 +23,17 @@ Core sim/solver will be forked per game build (`vX.Y.Z/`).
 - `v0.111.0/python/`: python tooling: `.run` parsing, RNG and map
   reconstruction, `.mcr` decoding, and replay/review adapters
 - `v0.111.0/eval/`: eval fixtures
-- `v0.113.0/engine/`: the engine ported to game build v0.113.0 (the Fool and
-  the v0.113.0 balance changes). **In progress:** `builds.json` does not admit
-  v0.113.0 yet, it has no eval fixtures, and some test pins are derived from
-  the engine itself until they are re-recorded against the game. Use
-  `v0.111.0/` for certified results.
+- `v0.113.1/engine/`: the engine ported to game build v0.113.1 (the Fool and
+  the v0.113.0 balance changes, plus the v0.113.1 patch). It was the
+  v0.113.0 engine until v0.113.1 shipped, and moved forward in place; there
+  is no separate v0.113.0 engine.
+- `v0.114.0/engine/`: the engine ported to game build v0.114.0.
+- `v0.115.0/engine/`: the current engine crate, ported to game build v0.115.0.
+  **Note:** `builds.json` currently admits `v0.111.0` with certified eval
+  fixtures; `v0.113.1`, `v0.114.0`, and `v0.115.0` are marked pending in
+  `builds.json` pending full eval fixture corpora. Use `v0.111.0/` for the
+  599-fight certified eval suite below, and `v0.115.0/` for current-build
+  combat simulation.
 - `builds.json`: game build manifest
 - `dll-archive/`: tools for archiving dlls locally
 - `meta/`: versioning stuff

@@ -3227,8 +3227,8 @@ impl HotFanouts {
         true
     }
 
-    /// Remove all three Monologue hook registrations with the power.
-    #[cfg(test)]
+    /// Remove all three Monologue hook registrations with the power. The
+    /// player's death strip is the one production caller (#4513).
     pub(crate) fn unregister_monologue_hooks(&mut self) {
         Arc::make_mut(&mut self.0).private_power_flags &= !MONOLOGUE_HOOK_MASK;
     }
@@ -4914,6 +4914,30 @@ impl HotFanouts {
         }
         debug_assert!(self.cold_power_records_are_exact());
         true
+    }
+
+    /// The dead player's per-object power records after
+    /// `Creature::RemoveAllPowersAfterDeath` (#4513; the IL is cited on
+    /// `engine::damage::strip_dead_player_powers_at_action_end`).
+    ///
+    /// Every record is a Type 1 power's object except Sloth's (`SlothPower`
+    /// `get_Type` v0.111.0 RVA `0xa7cbf` returns 2). With Illusion's veto
+    /// (`debuffs_only`) only Sloth's goes; otherwise every record and every
+    /// Nightmare object goes. A state with nothing to remove is not copied.
+    pub(crate) fn remove_power_records_after_owner_death(&mut self, debuffs_only: bool) {
+        let removed =
+            |record: &ColdPowerRecord| !debuffs_only || matches!(record, ColdPowerRecord::Sloth(_));
+        let nightmares = !debuffs_only && !self.0.cold.nightmares.is_empty();
+        if !nightmares && !self.0.cold.power_records.iter().any(removed) {
+            return;
+        }
+        let state = Arc::make_mut(&mut self.0);
+        let cold = Arc::make_mut(&mut state.cold);
+        cold.power_records.retain(|record| !removed(record));
+        if nightmares {
+            cold.nightmares.clear();
+        }
+        debug_assert!(self.cold_power_records_are_exact());
     }
 
     pub(crate) fn set_sloth(&mut self, instance: Option<SlothInstance>) -> bool {
@@ -18063,7 +18087,10 @@ impl HotState {
         })
     }
 
-    fn after_side_turn_start_token_is_live(&self, token: AfterSideTurnStartToken) -> bool {
+    pub(crate) fn after_side_turn_start_token_is_live(
+        &self,
+        token: AfterSideTurnStartToken,
+    ) -> bool {
         match token.power() {
             Some(power) => self.powers.value(power) > 0,
             None => self.fanouts.clarity() > 0,

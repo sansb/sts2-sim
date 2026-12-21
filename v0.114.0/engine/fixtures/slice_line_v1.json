@@ -1,0 +1,318 @@
+{
+  "entry_digest": "b4ce3d7ce26d892b727ff5a01ba06eac6b290aaff7086928ea0a460ada1abe8c",
+  "game_build": "v0.114.0",
+  "schema": "sts-sim-slice-line-v1",
+  "steps": [
+    {
+      "action": {
+        "kind": "play",
+        "target": 1,
+        "uid": 0
+      },
+      "digest": "a707bb69662464400977721eda59f6b682ce5bf72eeff0575cd1656ac149ad1a",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 1,
+          "uid": 0
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 0
+        },
+        {
+          "kind": "play",
+          "uid": 2
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 1,
+        "uid": 1
+      },
+      "digest": "28e7fd9c8e63e5c4a2bf2275ab4bc256cbb82cdd9ef147456782336e8e84a708",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 1,
+          "uid": 1
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 1
+        },
+        {
+          "kind": "play",
+          "uid": 2
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 1,
+        "uid": 3
+      },
+      "digest": "4bbe281cef34c7c8d063e243c8070e7afa6795cc1de6cc16a25d069497523481",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 1,
+          "uid": 3
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 3
+        },
+        {
+          "kind": "play",
+          "uid": 2
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "end"
+      },
+      "digest": "c0baf7b6ff5944d3a2ea99e75259c179ebd6b8be405507ebacfc6a30969e34ad",
+      "legal": [
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 1,
+        "uid": 5
+      },
+      "digest": "e6466c48b87f51ad2f08bab13eeb337894f7c0571fe7fbcd336655fc2f975bb0",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 1,
+          "uid": 5
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 5
+        },
+        {
+          "kind": "play",
+          "target": 1,
+          "uid": 8
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 8
+        },
+        {
+          "kind": "play",
+          "uid": 6
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 1,
+        "uid": 8
+      },
+      "digest": "3305d36a72724e029d6039d6450fa6426f0774b1c8af8194c046d96af684813d",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 1,
+          "uid": 8
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 8
+        },
+        {
+          "kind": "play",
+          "uid": 6
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "end"
+      },
+      "digest": "7ae824bc35c1ac3bbd949e44a142e434f812f0f06abb294d3b28b20754b94e2d",
+      "legal": [
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 0,
+        "uid": 3
+      },
+      "digest": "654bc7846edf86fed86130e745125d187bbb96ce868d2b7feb2e6f00197be73f",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 3
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 8
+        },
+        {
+          "kind": "play",
+          "uid": 6
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 0,
+        "uid": 0
+      },
+      "digest": "5e62cfacc4d0c88b5598c644a83af31dbd8e7f76c79db0327821f89c61a7a66c",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 0
+        },
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 8
+        },
+        {
+          "kind": "play",
+          "uid": 6
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 0,
+        "uid": 5
+      },
+      "digest": "c5d29f267a29a011d0fb0ff443d4a1bdc80a00c982690408270e01ba584f02ab",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 5
+        },
+        {
+          "kind": "play",
+          "uid": 6
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "end"
+      },
+      "digest": "0706abd2292d234fdcd6fcaa14592eb758db8a1c25ad756d4a43a17757ee27d9",
+      "legal": [
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 0,
+        "uid": 1
+      },
+      "digest": "6680aa6b68f29f215f1d9e7ff23d71c6b51f2e19ef22bb05a944ec37ae4e6dac",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 1
+        },
+        {
+          "kind": "play",
+          "uid": 7
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": false
+    },
+    {
+      "action": {
+        "kind": "play",
+        "target": 0,
+        "uid": 4
+      },
+      "digest": "07ea46f64b17006038c8279610c5d55a23d28116f633cc77e88e0542aa6ef0da",
+      "legal": [
+        {
+          "kind": "play",
+          "target": 0,
+          "uid": 4
+        },
+        {
+          "kind": "play",
+          "uid": 7
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "over": true
+    }
+  ]
+}

@@ -1070,6 +1070,7 @@ pub(crate) fn preflight_one_for_all_exact(
     if crate::engine::damage::damage_combat_is_ending(state) {
         return Ok(());
     }
+    refuse_one_for_all_on_a_dead_teammate(state)?;
     for key in crate::engine::allies::living_keys(state) {
         match key {
             0 => state
@@ -1085,6 +1086,55 @@ pub(crate) fn preflight_one_for_all_exact(
                 .ok_or(EngineRefusal::CounterOverflow("remote one_for_all"))?,
             _ => return Err(EngineRefusal::MalformedArgs("One For All player key")),
         };
+    }
+    Ok(())
+}
+
+/// One For All in a party whose teammate is dead refuses by name (#4504).
+///
+/// v0.111.0 (`sts2.dll` `9cb4f1ad…12b4`): `OneForAll/<OnPlay>d__5::MoveNext`
+/// (`0x3b036c`) walks `ICombatState.Players` (IL_0020-IL_003a) with no life
+/// test. Each player gets `CreatureCmd.TriggerAnim` (IL_0085) and then
+/// `PowerCmd.Apply<OneForAllPower>` (IL_0112, MethodSpec `0x2b002ffe` on
+/// `PowerCmd::Apply` `0x1337f0`, the one-target overload that starts
+/// `<Apply>d__1`1`). `CombatState::get_Players` (`0x136e9a`) is
+/// `PlayerCreatures` (`0x136e69`, filter `IsPlayer` only, `b__16_0`
+/// `0x3f91aa`), and a dead player stays in it: the `Kill`'s `RemoveCreature`
+/// needs `Side == Enemy` (`<KillWithoutCheckingWinCondition>d__15`
+/// `0x3ebe90` IL_0477-IL_047d), and `CombatManager/<HandlePlayerDeath>d__117`
+/// (`0x3f609c`) only clears cards, Energy and Stars. With a teammate alive no
+/// `LoseCombat` runs (`CreatureCmd/<Kill>d__14` `0x3ebb88` IL_0153-IL_0195
+/// needs every player dead, `b__14_1` `0x3e8f66`), and only `LoseCombat`
+/// (`0x136424` IL_003c-IL_0041) sets `PendingLoss`. So `IsEnding`
+/// (`0x135834`, `IsCombatEnding` `0x135854`) has no `PendingLoss`
+/// (IL_0016-IL_0025) and answers from the enemies (IL_0026-IL_0064).
+/// `PowerCmd/<Apply>d__1`1` (`0x3ef988`) then passes its `IsEnding` gate
+/// (IL_0020-IL_0034) and its `CanReceivePowers` gate (IL_0039-IL_004e):
+/// `get_CanReceivePowers` (`0x11d2b5`) is `CombatState != null`
+/// (IL_0001-IL_000a) and `Hook.ShouldAllowHitting` (IL_000b-IL_001a), with no
+/// `IsDead` test (`get_IsHittable` `0x11d298` has one at IL_0002-IL_000a). So
+/// the dead teammate takes One For All.
+///
+/// The engine fans out over [`crate::engine::allies::living_keys`], and the
+/// boundary holds a dead teammate's `one_for_all` at zero. So this refuses
+/// unless native drops the Apply too: while the combat is ending
+/// ([`crate::engine::damage::damage_combat_is_ending`]), or under Die For
+/// You, whose `ShouldAllowHitting` (`0xa1859`) is `ldarg.1; callvirt
+/// get_IsAlive; ret` and so vetoes every dead creature while Osty's creature
+/// exists ([`crate::pet::SoloPetState::has_die_for_you`]). v0.111.0 has no
+/// Wuppy's Loyalty (no `WuppysLoyaltyPower` type in this DLL), so Die For
+/// You is this build's only such veto.
+fn refuse_one_for_all_on_a_dead_teammate(
+    state: &crate::hot::HotState,
+) -> Result<(), EngineRefusal> {
+    if state.multiplayer_ally_key == 1
+        && !state.fanouts.multiplayer_ally().alive
+        && !crate::engine::damage::damage_combat_is_ending(state)
+        && !state.fanouts.pet().has_die_for_you()
+    {
+        return Err(EngineRefusal::PowerOrderNotModeled(
+            "One For All on a dead teammate",
+        ));
     }
     Ok(())
 }
@@ -1112,6 +1162,7 @@ pub(crate) fn one_for_all_exact(ctx: &mut StepCtx<'_>) -> Result<(), EngineRefus
     if ctx.state.history.over {
         return Ok(());
     }
+    refuse_one_for_all_on_a_dead_teammate(ctx.state)?;
     let keys = crate::engine::allies::living_keys(ctx.state).collect::<Vec<_>>();
     let mut probe = ctx.state.clone();
     let mut probe_events = Vec::new();
@@ -1473,8 +1524,118 @@ mod tests {
         }
     }
 
+    /// #4504: native One For All applies to a dead teammate
+    /// (`OneForAll/<OnPlay>d__5` `0x3b036c` walks `ICombatState.Players` with
+    /// no life test), so the engine refuses that by name. It does not refuse
+    /// where native drops the Apply too: under Die For You (v0.111.0 has no Wuppy's Loyalty), and while the
+    /// combat is ending. A live teammate takes it.
     #[test]
-    fn one_for_all_skips_dead_players_and_remote_overflow_is_atomic() {
+    fn one_for_all_on_a_dead_teammate_refuses_unless_native_drops_it() {
+        let identity = CardIdentity {
+            id: CardId::OneForAll,
+            upgrade: 0,
+            enchantment: None,
+        };
+        let mut builder = CatalogBuilder::new();
+        let atom = builder.intern(identity).unwrap();
+        let catalog = builder.build();
+        let party = |alive: bool| {
+            let mut state = HotState::at_defaults();
+            state.monsters_mut().push(crate::hot::HotMonster::new(
+                crate::ids::MonsterKind::Toadpole,
+                100,
+            ));
+            state.hp = 50;
+            state.energy = 3;
+            state.multiplayer_ally_key = 1;
+            state.fanouts.set_multiplayer_ally(MultiplayerAllyState {
+                key: 1,
+                alive,
+                ..MultiplayerAllyState::default()
+            });
+            state.piles.get_mut(PileId::Hand).make_mut().push(HotCard {
+                uid: 7,
+                atom,
+                flags: 0,
+            });
+            state
+        };
+
+        let mut dead = party(false);
+        let before = dead.clone();
+        assert_eq!(
+            play_card(&mut dead, &catalog, 7, None, None, &mut Vec::new()),
+            Err(EngineRefusal::PowerOrderNotModeled(
+                "One For All on a dead teammate"
+            ))
+        );
+        assert_eq!(dead, before);
+        assert_eq!(
+            preflight_one_for_all_exact(
+                &before,
+                &catalog,
+                7,
+                catalog.spec(catalog.atom(&identity).unwrap()).unwrap()
+            ),
+            Err(EngineRefusal::PowerOrderNotModeled(
+                "One For All on a dead teammate"
+            ))
+        );
+        // The body refuses on its own too: a Signal Boost or Echo replay
+        // reaches it without a fresh preflight.
+        let exact = *catalog.spec(catalog.atom(&identity).unwrap()).unwrap();
+        let mut body = before.clone();
+        let card = body.piles.get_mut(PileId::Hand).make_mut().pop().unwrap();
+        body.piles.get_mut(PileId::Play).make_mut().push(card);
+        let body_before = body.clone();
+        let mut events = Vec::new();
+        crate::engine::play::with_test_active_play_spent(7, 1, || {
+            let mut ctx = StepCtx {
+                state: &mut body,
+                catalog: &catalog,
+                spec: &exact,
+                source_uid: 7,
+                target: None,
+                selection: None,
+                x_value: 0,
+                args: &[CompiledArg::I(3)],
+                events: &mut events,
+            };
+            assert_eq!(
+                one_for_all_exact(&mut ctx),
+                Err(EngineRefusal::PowerOrderNotModeled(
+                    "One For All on a dead teammate"
+                ))
+            );
+        });
+        assert_eq!(body, body_before);
+        assert!(events.is_empty());
+
+        let mut vetoed = party(false);
+        vetoed.fanouts.set_osty(Some((5, 5))).unwrap();
+        play_card(&mut vetoed, &catalog, 7, None, None, &mut Vec::new()).unwrap();
+        assert_eq!(vetoed.powers.value(PowerId::OneForAll), 3);
+        assert_eq!(vetoed.fanouts.multiplayer_ally().one_for_all, 0);
+
+        let mut ending = party(false);
+        ending.monsters_mut()[0].hp = 0;
+        crate::engine::damage::push_ending_window_roster(&mut ending, false);
+        assert!(crate::engine::damage::damage_combat_is_ending(&ending));
+        play_card(&mut ending, &catalog, 7, None, None, &mut Vec::new()).unwrap();
+        assert_eq!(ending.powers.value(PowerId::OneForAll), 0);
+        assert_eq!(ending.fanouts.multiplayer_ally().one_for_all, 0);
+
+        let mut live = party(true);
+        play_card(&mut live, &catalog, 7, None, None, &mut Vec::new()).unwrap();
+        assert_eq!(live.powers.value(PowerId::OneForAll), 3);
+        assert_eq!(live.fanouts.multiplayer_ally().one_for_all, 3);
+    }
+
+    /// #4504 replaces `one_for_all_skips_dead_players_...`, which pinned the
+    /// silent skip: native `OneForAll/<OnPlay>d__5` (`0x3b036c`) applies to the
+    /// dead teammate (IL_0020-IL_003a, IL_0112), so the autoplay refuses.
+    #[test]
+    fn one_for_all_autoplay_on_a_dead_teammate_refuses_and_remote_overflow_is_atomic() {
         let identity = CardIdentity {
             id: CardId::OneForAll,
             upgrade: 1,
@@ -1507,9 +1668,12 @@ mod tests {
                 atom,
                 flags: 0,
             });
-        autoplay_draw_top(&mut dead_remote, &catalog, 1, &mut Vec::new()).unwrap();
-        assert_eq!(dead_remote.powers.value(PowerId::OneForAll), 4);
-        assert_eq!(dead_remote.fanouts.multiplayer_ally().one_for_all, 0);
+        assert_eq!(
+            autoplay_draw_top(&mut dead_remote, &catalog, 1, &mut Vec::new()),
+            Err(EngineRefusal::PowerOrderNotModeled(
+                "One For All on a dead teammate"
+            ))
+        );
 
         let mut overflow = HotState::at_defaults();
 

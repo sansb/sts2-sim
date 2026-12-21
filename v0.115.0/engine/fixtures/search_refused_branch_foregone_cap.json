@@ -1,0 +1,89 @@
+{
+ "game_build": "v0.115.0",
+ "monsters": [
+  {
+   "hp": 5,
+   "kind": "TOADPOLE",
+   "max_hp": 24
+  }
+ ],
+ "piles": {
+  "discard": [],
+  "draw": [
+   { "id": "STRIKE_IRONCLAD", "uid": 1, "upgrade": 0 },
+   { "id": "STRIKE_IRONCLAD", "uid": 2, "upgrade": 0 },
+   { "id": "STRIKE_IRONCLAD", "uid": 3, "upgrade": 0 },
+   { "id": "STRIKE_IRONCLAD", "uid": 4, "upgrade": 0 },
+   { "id": "STRIKE_IRONCLAD", "uid": 5, "upgrade": 0 },
+   { "id": "DEFEND_IRONCLAD", "uid": 6, "upgrade": 0 },
+   { "id": "DEFEND_IRONCLAD", "uid": 7, "upgrade": 0 },
+   { "id": "DEFEND_IRONCLAD", "uid": 8, "upgrade": 0 },
+   { "id": "DEFEND_IRONCLAD", "uid": 9, "upgrade": 0 },
+   { "id": "DEFEND_IRONCLAD", "uid": 10, "upgrade": 0 },
+   { "id": "BASH", "uid": 11, "upgrade": 0 },
+   { "id": "POMMEL_STRIKE", "uid": 12, "upgrade": 0 }
+  ],
+  "hand": [
+   { "id": "STRIKE_IRONCLAD", "uid": 0, "upgrade": 0 }
+  ]
+ },
+ "player": {
+  "after_energy_reset_order": [],
+  "before_hand_draw_power_order": [
+   "foregone"
+  ],
+  "foregone": 6,
+  "fully_unlocked_potion_pool": true,
+  "hp": 50,
+  "max_hp": 50,
+  "next_card_uid": 13,
+  "player_phase": 3,
+  "potion_slots": [
+   null,
+   null
+  ],
+  "ps_strikes": 6,
+  "regalite_block_amount": 4,
+  "reward_card_pool": "Ironclad",
+  "reward_card_rarity_odds": "RegularEncounter"
+ },
+ "rng": {
+  "ai": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "combat_orbs": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "energy_costs": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "generation": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "niche": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "potion_generation": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "rng": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "sel": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  },
+  "targets": {
+   "counter": 0,
+   "words": [1, 2, 3, 4]
+  }
+ },
+ "schema": "sts-sim-canonical-v2"
+}

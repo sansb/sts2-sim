@@ -33,6 +33,7 @@ import collections
 import contextlib
 import gzip
 import hashlib
+import itertools
 import json
 import pathlib
 import re
@@ -1683,10 +1684,120 @@ def _deal_uid_map(root: Dict[str, Any], replay: Dict[str, Any]):
     return uid_map
 
 
+#: Whole-line retries spent on interchangeable answers to unrecorded choices
+#: (`UNRECORDED_CHOICE_RETRIES` in `src/recorded.rs`).
+UNRECORDED_CHOICE_RETRIES = 64
+
+_COMPLETED_INPUT_CONTEXTS = ("finished action execution PlayCardAction ",
+                             "finished action execution UsePotionAction ")
+
+
+def _paused_action_checkpoint(replay: Dict[str, Any],
+                              actions: List[Dict[str, Any]],
+                              owner: Tuple[str, str], ahead: int = 0
+                              ) -> Optional[Dict[str, Any]]:
+    """The completed-action checkpoint of the play or potion Rust is paused in.
+
+    `paused_action_checkpoint` in `src/recorded.rs`, which states the rule:
+    the n-th `finished action execution` checksum of a play or potion, n
+    being the plays and potions applied so far, and only when its context
+    names the recorded input. Read from the capture, never from the census's
+    own cursor, so the site's resolver and this one pick the same row.
+    `ahead=1` is the row of a play not applied yet.
+    """
+    applied = ahead + sum(
+        1 for a in actions if a.get("kind") in ("play", "potion"))
+    rows = [c for c in replay.get("checksums") or []
+            if str(c.get("context", "")).startswith(_COMPLETED_INPUT_CONTEXTS)]
+    if not 0 < applied <= len(rows):
+        return None
+    row = rows[applied - 1]
+    if not all(part in row["context"] for part in owner):
+        return None
+    full_state = row.get("full_state")
+    return full_state if isinstance(full_state, dict) else None
+
+
 def replay_recorded_line(session: EngineSession, root: Dict[str, Any],
                          replay: Dict[str, Any],
                          run_abandoned: bool = False) -> Dict[str, Any]:
+    """`_resolve_recorded_line`, settling interchangeable unrecorded answers.
+
+    An unrecorded choice between identical physical cards has several
+    answers (`recorded::unrecorded_choice_answers`). The first is taken until
+    the line diverges after it; then the last such choice with another answer
+    left takes its next one, depth first. An attempt is the line when it
+    resolves every input and, after an answer that had alternatives, every
+    play and potion finishes in the state its checkpoint shows.
+
+    When no attempt is, and none had a choice between identical cards, the
+    one attempt's own divergence is raised. Otherwise nothing says which card
+    was taken and the line diverges as `unrecorded_choice`, naming how the
+    first attempt failed and whether the retries ran out. This is
+    `settle_interchangeable` in `src/recorded.rs`, attempt for attempt, where
+    the reason for the checkpoint condition is stated.
+    """
+    forced: List[int] = []
+    first: Optional[LineDiverged] = None
+    alternatives = False
+    tried = 0
+    untried = True
+    while tried <= UNRECORDED_CHOICE_RETRIES:
+        tried += 1
+        ties: List[int] = []
+        off_checkpoint: List[Tuple[int, Optional[int]]] = []
+        try:
+            line = _resolve_recorded_line(session, root, replay, run_abandoned,
+                                          forced, ties, off_checkpoint)
+            if not off_checkpoint:
+                return line
+            failed = LineDiverged(
+                off_checkpoint[0][0], off_checkpoint[0][1], "checkpoint",
+                "a later play finished in a state its checkpoint does not "
+                "show")
+        except CaptureTruncated:
+            # Every recorded input resolved and agreed with its checkpoint;
+            # the file ends early, which is this attempt's answer.
+            raise
+        except LineDiverged as exc:
+            failed = exc
+        alternatives = alternatives or any(n > 1 for n in ties)
+        if first is None:
+            first = failed
+        taken = [forced[at] if at < len(forced) else 0
+                 for at in range(len(ties))]
+        at = next((at for at in reversed(range(len(ties)))
+                   if taken[at] + 1 < ties[at]), None)
+        if at is None:
+            untried = False
+            break
+        forced = taken[:at] + [taken[at] + 1]
+    assert first is not None
+    if not alternatives:
+        raise first
+    tried_all = (f"the first {tried} ways to take them were tried and more "
+                 "remain" if untried
+                 else f"all {tried} ways to take them were tried")
+    raise LineDiverged(
+        first.step, first.turn, "unrecorded_choice",
+        (f"an unrecorded choice was among identical cards and {tried_all}; "
+         f"the first: {first.check}: {first.detail}")[:220],
+        checkpoint_mismatch=first.checkpoint_mismatch,
+        native_checkpoints=first.native_checkpoints,
+        power_mismatch=first.power_mismatch) from first
+
+
+def _resolve_recorded_line(session: EngineSession, root: Dict[str, Any],
+                           replay: Dict[str, Any], run_abandoned: bool,
+                           forced: List[int], ties: List[int],
+                           off_checkpoint: List[int]) -> Dict[str, Any]:
     """Resolve every recorded input to a Rust action and apply it, in order.
+
+    `forced[k]` is which interchangeable answer the k-th unrecorded choice
+    takes, and `ties` receives how many each one had
+    (`replay_recorded_line`). `off_checkpoint` receives the step of each play
+    or potion that, after an answer with alternatives, finished in a state
+    its checkpoint does not show, with the turn.
 
     This is `rust_replay.recorded_witness` (the production review's replay,
     #2988) made into a MEASUREMENT: the same identity rules (the deal map,
@@ -1739,6 +1850,9 @@ def replay_recorded_line(session: EngineSession, root: Dict[str, Any],
     todo = collections.deque(enumerate(events))
     not_compared: set = set()
     before = root
+    # The play or potion Rust is paused inside, as the two parts of its
+    # completed-action checkpoint's context (`_paused_action_checkpoint`).
+    owner: Optional[Tuple[str, str]] = None
     # (step, compared against the post-apply state) of the last checkpoint
     # comparison, for the truncated-capture rule (#3277).
     last_compare: Optional[Tuple[int, bool]] = None
@@ -1804,8 +1918,12 @@ def replay_recorded_line(session: EngineSession, root: Dict[str, Any],
                         "card_identity",
                         f"recorded card identity mismatch at input {index}")
                 wire: Dict[str, Any] = {"kind": "play", "uid": uid}
+                owner = ("PlayCardAction card:",
+                         f" index: {action['combat_card_index']} targetid:")
             else:
                 wire = {"kind": "potion", "slot": action.get("potion_index")}
+                owner = ("UsePotionAction ",
+                         f" index: {action.get('potion_index')} target:")
             tid = action.get("target_id")
             if tid and action.get("target_player_id") is None:
                 targets = [i for i, m in enumerate(before["monsters"])
@@ -1842,6 +1960,27 @@ def replay_recorded_line(session: EngineSession, root: Dict[str, Any],
                     if sole is not None:
                         wire = sole
                         offered = True
+                    elif following.get("event_type") == "ResumeAction":
+                        # The play's own selection was answered and not
+                        # recorded (`recorded::unrecorded_choice_answers`).
+                        # A play with no such answer stays `not_legal`.
+                        full_state = _paused_action_checkpoint(
+                            replay, actions, owner, ahead=1)
+                        answers: List[Dict[str, Any]] = []
+                        if full_state is not None:
+                            try:
+                                answers = session.ask({
+                                    "cmd": "unrecorded_choice",
+                                    "checkpoint": full_state,
+                                    "play": wire})["actions"]
+                            except ValueError:
+                                answers = []
+                        taken = forced[len(ties)] if len(ties) < len(forced) \
+                            else 0
+                        if taken < len(answers):
+                            ties.append(len(answers))
+                            wire = answers[taken]
+                            offered = True
             if not offered:
                 if kind == "NetPlayCardAction" \
                         and _card_is_unplayable(before, legal, wire["uid"]) \
@@ -1849,6 +1988,7 @@ def replay_recorded_line(session: EngineSession, root: Dict[str, Any],
                     # The game cancelled the play itself and its own
                     # checkpoint says nothing changed (#3936).
                     cancelled += 1
+                    owner = None
                     note_powers(native)
                     last_compare = (len(actions), True)
                     continue
@@ -1881,6 +2021,39 @@ def replay_recorded_line(session: EngineSession, root: Dict[str, Any],
                     "selection",
                     str(exc) + ("; Rust refuses the answers it offers: "
                                 + refused if refused else "")) from exc
+        elif event.get("event_type") == "ResumeAction" \
+                and owner is not None and before["player"].get("pending") \
+                and not any(
+                    following.get("event_type") == "PlayerChoice"
+                    for _, following in itertools.takewhile(
+                        lambda item: item[1].get("event_type") != "GameAction",
+                        todo)):
+            # The paused action resumed and the capture holds no answer to
+            # its open choice before the next input: the answer is read from
+            # the checkpoint the action wrote when it finished
+            # (`recorded::unrecorded_choice_answers`, where the rule and its
+            # evidence are stated).
+            full_state = _paused_action_checkpoint(replay, actions, owner)
+            if full_state is None:
+                raise diverged(
+                    "unrecorded_choice",
+                    f"no checkpoint for the action paused at input {index}")
+            try:
+                answers = session.ask({"cmd": "unrecorded_choice",
+                                       "checkpoint": full_state})["actions"]
+            except ValueError as exc:
+                # `OVER_BUDGET` in `src/recorded.rs`, named as it is there.
+                check = ("selection_budget"
+                         if "is over the answer budget" in str(exc)
+                         else "unrecorded_choice")
+                raise diverged(check,
+                               f"{exc} at input {index}"[-220:]) from exc
+            taken = forced[len(ties)] if len(ties) < len(forced) else 0
+            ties.append(len(answers))
+            if taken >= len(answers):
+                raise diverged("unrecorded_choice",
+                               f"no such answer at input {index}")
+            wire = answers[taken]
         elif event.get("event_type") in _NO_DECISION_EVENTS \
                 or kind == "NetReadyToBeginEnemyTurnAction":
             # A HookAction may name the AutoPost dispatch checkpoint the
@@ -1912,6 +2085,15 @@ def replay_recorded_line(session: EngineSession, root: Dict[str, Any],
         before = session.ask({"cmd": "project"})["state"]
         actions.append(_wire_in_fixture_order(wire))
         digests.append(applied["digest"])
+        if not before["player"].get("pending"):
+            if owner is not None and any(n > 1 for n in ties):
+                full_state = _paused_action_checkpoint(replay, actions, owner)
+                if full_state is not None and not session.ask({
+                        "cmd": "reaches_checkpoint",
+                        "checkpoint": full_state})["reaches"]:
+                    off_checkpoint.append(
+                        (len(actions), before["player"].get("turn")))
+            owner = None
         if native is not None:
             # The apply may have run past a native checkpoint (#3242): the
             # wire's own checkpoint is then compared at that boundary.

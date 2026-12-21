@@ -1,0 +1,46 @@
+{
+ "v0114_tune_first_ki": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["TUNE", "KI_REST", "KI_REST", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "STRIKE_IRONCLAD"],
+  "script": [
+   ["energy", 9],
+   ["arrange", {"hand": ["TUNE", "KI_REST", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "STRIKE_IRONCLAD", "KI_REST"]}],
+   ["snap", "root"],
+   ["play", "TUNE", null],
+   ["play", "KI_REST", null],
+   ["play", "KI_REST", null]
+  ]
+ },
+ "v0114_happy_flower_turns": {
+  "character": "Ironclad",
+  "relics": ["HAPPY_FLOWER"],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["DEFEND_IRONCLAD", "DEFEND_IRONCLAD", "DEFEND_IRONCLAD", "DEFEND_IRONCLAD", "DEFEND_IRONCLAD"],
+  "script": [
+   ["energy", 9],
+   ["snap", "root"],
+   ["end"],
+   ["end"],
+   ["end"]
+  ]
+ },
+ "v0114_ki_verse_wah_cho_only": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["KI_VERSE", "KI_REST", "WAH_BLAST", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD"],
+  "script": [
+   ["energy", 9],
+   ["arrange", {"hand": ["KI_VERSE", "KI_REST", "WAH_BLAST", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD"]}],
+   ["snap", "root"],
+   ["play", "KI_VERSE", null],
+   ["play", "KI_REST", null],
+   ["play", "WAH_BLAST", null]
+  ]
+ }
+}

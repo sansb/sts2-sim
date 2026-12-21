@@ -1,0 +1,86 @@
+{
+ "v0115_steady_cadence_tune": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["TUNE", "CHO_KI", "CHO_KI", "CHO_KI", "HARMONIC_SHIELD", "HARMONIC_SHIELD", "STEADY_CADENCE", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "STRIKE_IRONCLAD"],
+  "script": [
+   ["energy", 20],
+   ["arrange", {"hand": ["TUNE", "CHO_KI", "HARMONIC_SHIELD", "CHO_KI", "STEADY_CADENCE", "HARMONIC_SHIELD", "CHO_KI"], "draw": ["STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "STRIKE_IRONCLAD"]}],
+   ["snap", "root"],
+   ["play", "TUNE", null],
+   ["play", "CHO_KI", null],
+   ["play", "HARMONIC_SHIELD", null],
+   ["play", "CHO_KI", null],
+   ["play", "STEADY_CADENCE", null],
+   ["play", "HARMONIC_SHIELD", null],
+   ["play", "CHO_KI", null]
+  ]
+ },
+ "v0115_violent_chord_lullaby": {
+  "character": "Ironclad",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["VIOLENT_CHORD", "LULLABY", "CHO_KI", "WAH_CHO", "STEADY_CADENCE", "CHO_KI", "WAH_CHO", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "DEFEND_IRONCLAD"],
+  "script": [
+   ["energy", 20],
+   ["arrange", {"hand": ["VIOLENT_CHORD", "LULLABY", "CHO_KI", "WAH_CHO", "STEADY_CADENCE", "CHO_KI", "WAH_CHO"], "draw": ["STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "DEFEND_IRONCLAD"]}],
+   ["snap", "root"],
+   ["play", "VIOLENT_CHORD", null],
+   ["play", "LULLABY", null],
+   ["play", "CHO_KI", null],
+   ["play", "WAH_CHO", 1],
+   ["play", "STEADY_CADENCE", null],
+   ["play", "CHO_KI", null],
+   ["play", "WAH_CHO", 2]
+  ]
+ },
+ "v0115_conductors_baton_once": {
+  "character": "Ironclad",
+  "relics": ["CONDUCTORS_BATON"],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["WAH_CHO_KI", "CHO_KI", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH"],
+  "script": [
+   ["energy", 20],
+   ["arrange", {"hand": ["WAH_CHO_KI", "CHO_KI", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH"]}],
+   ["snap", "root"],
+   ["play", "WAH_CHO_KI", 1],
+   ["play", "CHO_KI", null]
+  ]
+ },
+ "v0115_conductors_baton_twice": {
+  "character": "Ironclad",
+  "relics": ["CONDUCTORS_BATON"],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["WAH_CHO_KI", "STEADY_CADENCE", "WAH_CHO_KI", "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "DEFEND_IRONCLAD"],
+  "script": [
+   ["energy", 20],
+   ["arrange", {"hand": ["WAH_CHO_KI", "STEADY_CADENCE", "WAH_CHO_KI"], "draw": ["STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "BASH", "DEFEND_IRONCLAD"]}],
+   ["snap", "root"],
+   ["play", "WAH_CHO_KI", 1],
+   ["play", "STEADY_CADENCE", null],
+   ["play", "WAH_CHO_KI", 2]
+  ]
+ },
+ "v0115_yah_every_dislodge": {
+  "character": "Fool",
+  "relics": [],
+  "encounter": "TOADPOLES_WEAK",
+  "ascension": 10,
+  "deck": ["YAH", "QUICK_SHOT", "UPROOT", "QUICK_SHOT", "UPROOT", "DEFEND_FOOL", "DEFEND_FOOL", "DEFEND_FOOL"],
+  "script": [
+   ["energy", 20],
+   ["arrange", {"hand": ["YAH", "QUICK_SHOT", "UPROOT", "QUICK_SHOT", "UPROOT"], "draw": ["DEFEND_FOOL", "DEFEND_FOOL", "DEFEND_FOOL"]}],
+   ["snap", "root"],
+   ["play", "YAH", null],
+   ["play", "QUICK_SHOT", 1],
+   ["play", "UPROOT", 1],
+   ["play", "QUICK_SHOT", 2],
+   ["play", "UPROOT", 2]
+  ]
+ }
+}

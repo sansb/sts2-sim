@@ -1835,6 +1835,7 @@ fn end_player_turn_inner(
         super::native_checkpoint::observe(
             super::native_checkpoint::NativeCheckpointKind::AutoPostHookFinished,
             state,
+            catalog,
         );
     }
     if state.history.over {
@@ -1874,7 +1875,10 @@ pub(crate) fn finish_player_turn_after_auto_post(
     )
 }
 
-fn after_side_turn_end_token_count(state: &HotState, token: AfterSideTurnEndPowerToken) -> usize {
+pub(crate) fn after_side_turn_end_token_count(
+    state: &HotState,
+    token: AfterSideTurnEndPowerToken,
+) -> usize {
     use AfterSideTurnEndPowerToken as Token;
     match token {
         Token::Panache => state.fanouts.panache_instances().count(),
@@ -2248,11 +2252,22 @@ fn finish_player_turn_after_auto_post_with_carriers(
     // orb kinds, and the Ethereal wrappers all still need refused content.
     if should_flush_player_hand(state, catalog) {
         flush_hand(state, catalog, events)?;
-    } else if state.powers.value(PowerId::WellLaidPlans) == 0
-        && state.powers.value(PowerId::RetainHand) == 0
-        && catalog.hooks().owns(crate::ids::RelicId::RelicRunicPyramid)
-    {
-        crate::coverage::record_relic(crate::ids::RelicId::RelicRunicPyramid);
+    } else {
+        if state.powers.value(PowerId::WellLaidPlans) == 0
+            && state.powers.value(PowerId::RetainHand) == 0
+            && catalog.hooks().owns(crate::ids::RelicId::RelicRunicPyramid)
+        {
+            crate::coverage::record_relic(crate::ids::RelicId::RelicRunicPyramid);
+        }
+        // Native `CombatManager/<FlushPlayerHand>d__140::MoveNext` (v0.111.0
+        // RVA `0x3f5db0`) puts every Hand card into `cardsToRetain` when
+        // `!Hook.ShouldFlush` and still invokes
+        // `Hook.AfterFlush(state, player, ctx, [], cardsToRetain)`.
+        if catalog.hooks().owns(crate::ids::RelicId::RelicBookmark) {
+            let mut retained = std::mem::take(state.piles.get_mut(PileId::Hand).make_mut());
+            super::relics::after_hand_flushed(catalog, state, &mut retained)?;
+            *state.piles.get_mut(PileId::Hand).make_mut() = retained;
+        }
     }
     // `CardModel.CleanupAfterTurn` follows the hand flush and removes every
     // local Energy-cost row whose expiration mask contains ThisTurn.
@@ -10677,6 +10692,7 @@ pub(crate) fn resume_player_turn_start_after_relics(
             super::native_checkpoint::observe(
                 super::native_checkpoint::NativeCheckpointKind::AfterPlayerTurnStart,
                 state,
+                catalog,
             );
         }
     }
@@ -31949,6 +31965,8 @@ mod tests {
         assert_eq!(
             recorded[0]
                 .1
+                .as_ref()
+                .unwrap()
                 .piles
                 .get(PileId::Discard)
                 .as_slice()
@@ -31974,6 +31992,7 @@ mod tests {
         assert_eq!(recorded_state, plain);
         assert_eq!(recorded.len(), 1);
         let (kind, checkpoint) = &recorded[0];
+        let checkpoint = checkpoint.as_ref().unwrap();
         assert_eq!(*kind, NativeCheckpointKind::AutoPostHookFinished);
         assert_eq!(checkpoint.turn, state.turn);
         assert_eq!(checkpoint.player_phase, PHASE_AUTO_POST);

@@ -126,11 +126,10 @@ def _ascension_manager(ascension):
 def probe(seed_string, *, ascension=10, character="Ironclad",
           epochs=FULL_EPOCHS, number_of_runs=551):
     ModelDb = asm.GetType("MegaCrit.Sts2.Core.Models.ModelDb")
-    US = find("UnlockState")
-    us = [c for c in US.GetConstructors(ALL)
-          if c.GetParameters().Length == 3][0].Invoke(Array[Object]([
-              glist(System.String, [String(e) for e in epochs]),
-              glist(find("ModelId"), []), Int32(number_of_runs)]))
+    ctor, tail = host.unlock_state_ctor()
+    us = ctor.Invoke(Array[Object]([
+        glist(System.String, [String(e) for e in epochs]),
+        glist(find("ModelId"), []), Int32(number_of_runs), *tail]))
 
     Player_t = find("Player")
     cfnr = [m for m in Player_t.GetMethods(ALL)

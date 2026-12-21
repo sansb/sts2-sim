@@ -27,7 +27,7 @@ import live_coach  # noqa: E402  (the save adapter, `build_entry`)
 import provenance_entry  # noqa: E402
 import relay_parser  # noqa: E402
 import review_provenance  # noqa: E402
-from admission import require_admitted  # noqa: E402
+from admission import BUNDLE_BUILD, require_capture_translation  # noqa: E402
 
 
 def card_name(card):
@@ -109,7 +109,8 @@ def _with_entry_reset_witness(binary, document):
     return candidate
 
 
-def replay_capture_run(run_path, fight_index, replay, projection, lineage=()):
+def replay_capture_run(run_path, fight_index, replay, projection, lineage=(),
+                       build=BUNDLE_BUILD):
     """The capture run `sts-sim entry --capture-run` roots, as `(run, fight, capture)`.
 
     The capture's embedded run is taken as-is, except that the separately
@@ -122,11 +123,17 @@ def replay_capture_run(run_path, fight_index, replay, projection, lineage=()):
     ``lineage`` is a branch run's ancestry (#3373): a pre-branch fight's
     capture carries the SOURCE run's ``start_time``, admitted by exactly the
     rule ``review_provenance.analyze_bundle`` associated it under.
+
+    ``build`` is the build the caller measures (the eval suite passes its
+    canonical document's stamp). The run and its capture must both be that
+    build, and the build must pass ``admission.require_capture_translation``
+    (#4287): this bundle's own build under full admission, or a later build
+    whose captures this parsing layer translates for the Rust census.
     """
     raw = json.loads(Path(run_path).read_text())
     run = relay_parser.parse_run(str(run_path))
-    require_admitted(run.build_id)
-    if run.build_id != "v0.111.0" or replay.get("version") != run.build_id:
+    require_capture_translation(run.build_id)
+    if run.build_id != build or replay.get("version") != run.build_id:
         raise ValueError("replay belongs to another build")
     if not 0 <= fight_index < len(run.fights):
         raise ValueError("replay fight index out of range")
